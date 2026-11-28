@@ -1,5 +1,5 @@
 // fetcher 双车道限速时序测试:node _dev/test-fetcher-gap.js(仿 test-supplement 先例,不发真实请求)
-// 裸 Node 下 sharedSlot 因 require('electron') 失败自动跳过,只剩进程内间隔约束被测
+// 裸 Node 测进程内间隔；跨进程队列由 test-lp-shared.js 独立验证。
 const { _gapForTest: gap, _setGapForTest } = require('../lib/fetcher');
 
 let pass = 0, fail = 0;

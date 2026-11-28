@@ -279,10 +279,14 @@
             <div class="set-sec-h" data-i18n="set.tab.data">数据</div>
             <div class="set-label"><span data-i18n="set.lb.live2">回合级实时比分(可选增强)</span><span class="set-q" data-tip="配置后,直播中的比赛将显示当前地图回合比分与&quot;第X回合&quot;;不配置仅显示图数比分" data-i18n-tip="set.lb.live2.tip">?</span></div>
             <div class="star-add token-field"><input type="password" id="panda-token" placeholder="PandaScore Token — pandascore.co 免费申请" data-i18n-ph="panda.token.ph" autocomplete="off" spellcheck="false"><button type="button" id="panda-eye" title="显示/隐藏 Token" data-i18n="panda.show">显示</button></div>
+            <div class="star-add"><button type="button" id="panda-save" data-i18n="cred.save">保存凭证</button><button type="button" id="panda-clear" data-i18n="cred.clear">移除凭证</button></div>
             <div class="set-note inline" id="panda-note" hidden></div>
             <div class="set-label"><span data-i18n="set.lb.twitch">Twitch 开播检测(英文解说)</span><span class="set-q" data-tip="英文主播(ESL/BLAST 等)的开播绿点走 Twitch 官方接口,需要你自己的免费凭证:打开 dev.twitch.tv/console(普通 Twitch 账号即可,需先完成邮箱验证并开启两步验证 2FA)→ Register Your Application(名字随意,类别选 Application,OAuth 回调地址填 http://localhost)→ 创建后复制 Client ID,再点 New Secret 生成密钥,分别粘贴到下面两栏。凭证仅保存在本机;未配置时不检测英文主播开播,也绝不访问 Twitch 页面" data-i18n-tip="set.lb.twitch.tip">?</span></div>
             <div class="star-add token-field"><input type="text" id="twitch-id" placeholder="Twitch Client ID — dev.twitch.tv/console 免费 创建" data-i18n-ph="twitch.id.ph" autocomplete="off" spellcheck="false"></div>
             <div class="star-add token-field"><input type="password" id="twitch-secret" placeholder="Twitch Client Secret — 应用页 New Secret 生成" data-i18n-ph="twitch.secret.ph" autocomplete="off" spellcheck="false"><button type="button" id="twitch-eye" title="显示/隐藏 Secret" data-i18n="panda.show">显示</button></div>
+            <div class="star-add"><button type="button" id="twitch-save" data-i18n="cred.save">保存凭证</button><button type="button" id="twitch-clear" data-i18n="cred.clear">移除凭证</button></div>
+            <div id="cred-locked" class="set-note inline" data-i18n="cred.locked" hidden>无法读取旧凭证，请重新输入并保存。</div>
+            <div id="cred-migration" class="set-note inline" data-i18n="cred.migration" hidden>旧凭证尚未加密，请检查系统加密和配置目录的权限。</div>
             <div class="set-label"><span data-i18n="set.lb.interval">刷新间隔(比赛)</span><span class="set-q" data-tip="比赛列表自动刷新的频率；越小越实时、越耗电，直播中会自动临时加快；一般保持默认即可" data-i18n-tip="set.lb.interval.tip">?</span></div>
             <select id="interval-sel">
               <option value="1" data-i18n="opt.interval.1">1 分钟(直播中自动加快)</option>
@@ -336,7 +340,7 @@
         <div class="upd-ver">v<b id="upd-ver"></b></div>
         <div class="upd-code hidden" id="upd-code"></div>
         <div class="upd-quote hidden" id="upd-quote"></div>
-        <div class="upd-msg" data-i18n="upd.dlg.body">新版本已发布,去 GitHub 看看更新内容?</div>
+        <div id="upd-msg" class="upd-msg" data-i18n="upd.dlg.body">新版本已发布,去 GitHub 看看更新内容?</div>
         <div class="upd-actions">
           <button id="upd-install" class="upd-btn hidden" data-i18n="upd.dlg.install">一键更新</button>
           <button id="upd-go" class="upd-btn" data-i18n="upd.dlg.go">前往 GitHub</button>
@@ -345,6 +349,7 @@
       </div>
     </div>
   <script src="teamcolors.js"></script>
+  <script src="team-normalize.js"></script>
   <script src="phase.js"></script>
   <script src="fx.js"></script>
   <script src="visualclock.js"></script>

@@ -22,6 +22,7 @@ const RELEASE_NOTES = {
   '0.0.1': { code: '红狐商会', quote: '“爱如此刻永恒”' },
   '0.0.2': { code: '昨夜来电', quote: 'We go forth and multiply!' },
   '0.0.3': { code: '环形绿洲', quote: '在此处寻光明' },
+  '0.0.5': { code: '破碎映像', quote: '今天是天赐的礼物' },
 };
 // 界面文案取词(lang 设置驱动),{n} 类占位替换
 const UIL = () => (SETTINGS && SETTINGS.uiLang) || 'zh'; // 界面语言(独立设置,界面只管界面;赛事文本用 LANG)
@@ -402,10 +403,7 @@ function applyLowop(op) {
   else delete document.body.dataset.lowop;
 }
 
-// 与 main.js 同款:队名归一,兼容 PandaScore 队名与 Liquipedia slug 的差异
-const normTeam = (s) => String(s || '').toLowerCase()
-  .replace(/\b(team|clan|esports|e-?sports|gaming|club|the)\b/g, '')
-  .replace(/[^a-z0-9]/g, '');
+const normTeam = normalizeTeamName;
 
 function sideStars(team) {
   const out = [];
@@ -474,7 +472,7 @@ function pandaNote() {
   const el = $('#panda-note');
   if (!el) return;
   // 静态说明已收进分区题头的圈问号;这行只剩"已启用"动态状态,未配置时整体隐藏
-  el.hidden = !(SETTINGS && SETTINGS.pandaToken);
+  el.hidden = !(SETTINGS && SETTINGS.hasPandaToken);
   el.textContent = T('panda.on');
 }
 
@@ -1083,7 +1081,9 @@ function applyUpdateBadge() {
 // canInstall 时多一颗「一键更新」:应用内下载 → SHA256 校验 → 重启由主进程的助手脚本换文件生效
 let updUrl = '';
 let updPhase = 'idle'; // idle|downloading|verifying|ready|error(镜像主进程 UPDDL.phase)
+let updDl = null;    // 最后一次 push:upd-dl 事件(弹窗关闭期间也记录,重开时按它恢复进度显示)
 const updFailText = (m) => m === 'sha256' ? T('upd.dlg.fail.hash')
+  : m === 'apply-failed' ? T('upd.dlg.fail.apply')
   : (m === 'no-asset' || m === 'HTTP 404') ? T('upd.dlg.fail.asset')
   : T('upd.dlg.fail', { m });
 function showUpdDialog(v) {
@@ -1098,13 +1098,33 @@ function showUpdDialog(v) {
   if (nq) { nq.textContent = hasNotes ? (v.notes.quote || '') : ''; nq.classList.toggle('hidden', !(hasNotes && v.notes.quote)); }
   const inst = $('#upd-install');
   if (inst) {
-    updPhase = 'idle';
     inst.classList.toggle('hidden', !v.canInstall);
-    inst.disabled = false;
-    inst.textContent = T('upd.dlg.install');
+    const d = updDl || META?.update?.dl || { phase: 'idle' }; // 已下载进度不因重开弹窗回显丢失
+    updPhase = d.phase;
+    renderUpdDl(d);
     $('#upd-go').classList.toggle('ghost', !!v.canInstall); // 一键更新在场时,前往 GitHub 退为次按钮
   }
   $('#upd').classList.remove('hidden');
+}
+// 按 UPDDL.phase 渲染一键更新按钮与提示行;idle/缺失恢复"一键更新"可点
+function renderUpdDl(d) {
+  const inst = $('#upd-install'), msg = $('#upd-msg');
+  if (!inst || !d) return;
+  if (d.phase === 'downloading') {
+    inst.disabled = true;
+    inst.textContent = T('upd.dlg.dling', { p: d.total ? Math.min(99, Math.round((d.received / d.total) * 100)) : 0 });
+  } else if (d.phase === 'verifying') {
+    inst.disabled = true;
+    inst.textContent = T('upd.dlg.verify');
+  } else if (d.phase === 'ready') {
+    inst.disabled = false;
+    inst.textContent = T('upd.dlg.restart');
+  } else { // error/idle:按钮都回到"一键更新"可点
+    inst.disabled = false;
+    inst.textContent = T('upd.dlg.install');
+  }
+  if (!msg) return; // 提示行缺失(如旧 DOM/元素漂移)不挡按钮渲染
+  msg.textContent = d.phase === 'error' ? updFailText(d.msg) : T('upd.dlg.body'); // 非 error 恢复正文文案,不抹掉原提示
 }
 function hideUpdDialog() { document.body.classList.remove('upd-shown'); $('#upd').classList.add('hidden'); }
 
@@ -1345,7 +1365,7 @@ function renderMeta() {
 }
 
 // ---------- 每秒更新的动态文本 ----------
-setInterval(() => {
+function updateTimeLabels() {
   // 倒计时目标以主卡元素自带的 data-ts 为准:置顶的未来场次在数据源有其他直播比赛时也要照常走秒
   // (旧实现取"数据源最近一场"且要求无任何直播才更新,会冻结主卡、或把别场比赛的倒计时写进来)
   const cdEl = $('[data-cd]');
@@ -1383,8 +1403,25 @@ setInterval(() => {
     if (el.textContent !== txt) el.textContent = txt; // 同上:输出未变不写
   });
   const upd = $('#updated');
-  if (upd && META) upd.textContent = agoText(META.updatedAt);
-}, 1000);
+  if (upd && META) {
+    const text = agoText(META.updatedAt);
+    if (upd.textContent !== text) upd.textContent = text;
+  }
+}
+
+let timeLabelsTimer = null;
+let widgetVisible;
+function setWidgetVisible(visible) {
+  if (widgetVisible === visible) return;
+  widgetVisible = visible;
+  clearInterval(timeLabelsTimer);
+  timeLabelsTimer = null;
+  if (visible) {
+    updateTimeLabels();
+    timeLabelsTimer = setInterval(updateTimeLabels, 1000);
+  }
+}
+window.csapi.onVisibility(setWidgetVisible);
 
 // ---------- 自绘下拉:原生 select 弹窗在部分 Win11 上是系统白底,页面任何配色都吃不到 ----------
 // <select> 隐藏保留为数据源(值/onchange 绑定全不动),点击弹出全 DOM 列表,样式完全随主题变量
@@ -1597,10 +1634,13 @@ function applySettingsNow(s, rerender = true) {
   if (zfSel) zfSel.value = s.zhFont || 'noto';
   $$('.size-card').forEach(c => c.classList.toggle('active', c.dataset.sizePick === (s.sizePreset || 'm')));
   const pt = $('#panda-token');
-  if (pt && document.activeElement !== pt) pt.value = s.pandaToken || '';
+  pandaNote();
   const twIdIn = $('#twitch-id'), twSecIn = $('#twitch-secret');
-  if (twIdIn && document.activeElement !== twIdIn) twIdIn.value = s.twitchClientId || '';
-  if (twSecIn && document.activeElement !== twSecIn) twSecIn.value = s.twitchSecret || '';
+  if (pt) pt.placeholder = T(s.hasPandaToken ? 'cred.present' : 'panda.token.ph');
+  if (twIdIn) twIdIn.placeholder = T(s.hasTwitchCredentials ? 'cred.present' : 'twitch.id.ph');
+  if (twSecIn) twSecIn.placeholder = T(s.hasTwitchCredentials ? 'cred.present' : 'twitch.secret.ph');
+  $('#cred-locked').hidden = !s.credentialsUnreadable;
+  $('#cred-migration').hidden = !s.credentialsMigrationPending;
   renderStars();
   syncSelFaces(); // 设置值写入 select 后同步自绘面板文字
   if (rerender) renderAll(true);
@@ -1896,11 +1936,18 @@ function bindEvents() {
     if (st) { st.textContent = T('upd.checking'); st.className = 'upd-state'; }
     const r = await window.csapi.checkUpdate();
     if (st) { st.textContent = updStateText(r); st.className = 'upd-state' + (r.state === 'latest' ? ' ok' : r.state === 'available' ? ' avail' : ''); }
+    if (r.state === 'available') showUpdDialog(r); // 手动查出新版本:直接给应用内弹窗,否则安装入口无处可去
   };
   const ghBtn = $('#btn-open-github');
   if (ghBtn) ghBtn.onclick = () => window.csapi.openExternal(META?.update?.url || 'https://github.com/likeravine233/RainyWatch/releases');
   const updBadge = $('#upd-badge');
-  if (updBadge) updBadge.onclick = () => window.csapi.openExternal(META?.update?.url || 'https://github.com/likeravine233/RainyWatch/releases');
+  if (updBadge) updBadge.onclick = () => {
+    if (META?.update?.state === 'available') { // 打开应用内弹窗(含"前往 GitHub"),找回一键更新入口
+      showUpdDialog({ version: META.update.version, url: META.update.url, canInstall: META.update.canInstall, notes: META.update.notes });
+    } else {
+      window.csapi.openExternal(META?.update?.url || 'https://github.com/likeravine233/RainyWatch/releases');
+    }
+  };
   // 回顶钮(挂在 document 委托:分区整树重建后按钮是新节点,不用重绑):
   // 分区钮只归位自己分区的 .sec-body,页签钮归位该页的 .list,互不牵连
   document.addEventListener('click', (e) => {
@@ -1928,48 +1975,36 @@ function bindEvents() {
   const idleSel = $('#idlefps-sel');
   if (idleSel) idleSel.onchange = (e) => window.csapi.setSetting({ idleFps: Math.max(15, +e.target.value) }); // 保底帧率,最低 15
   $('#prematch-min').onchange = (e) => window.csapi.setSetting({ preMatchMin: +e.target.value });
-  const pandaInput = $('#panda-token');
-  if (pandaInput) {
-    let pandaTimer = null;
-    pandaInput.oninput = () => {
-      clearTimeout(pandaTimer);
-      pandaTimer = setTimeout(async () => {
-        const token = pandaInput.value.trim();
-        const r = await window.csapi.setPanda(token);
-        if (r && r.ok) { SETTINGS.pandaToken = token; toast(token ? T('toast.panda.on') : T('toast.panda.off')); }
-        else if (r && r.err === 'TOKEN_INVALID') toast(T('toast.panda.invalid'));
-        else if (r && r.err) toast(T('toast.panda.err', { e: r.err }));
-        if (!r || !r.err) pandaNote();
-      }, 700);
+  const bindCredentials = (name, fields, submit) => {
+    const save = $(`#${name}-save`), clear = $(`#${name}-clear`), eye = $(`#${name}-eye`);
+    const secret = fields.at(-1);
+    const write = async (remove) => {
+      const values = fields.map(field => remove ? '' : field.value.trim());
+      if (!remove && values.some(value => !value)) { toast(T('cred.failed')); return; }
+      for (const el of [save, clear, ...fields]) el.disabled = true;
+      try {
+        const result = await submit(values);
+        if (result?.err === 'CREDENTIAL_SAVE' || !result) { toast(T('cred.failed')); return; }
+        for (const field of fields) field.value = '';
+        secret.type = 'password';
+        eye.textContent = T('panda.show');
+        if (result.err === 'TOKEN_INVALID') toast(T('toast.panda.invalid'));
+        else if (!result.ok) toast(T('toast.panda.err', { e: result.err }));
+        else toast(T(remove ? 'cred.cleared' : name === 'panda' ? 'toast.panda.on' : 'toast.twitch.saved'));
+      } catch { toast(T('cred.failed')); }
+      finally { for (const el of [save, clear, ...fields]) el.disabled = false; }
     };
-    pandaNote();
-    const pandaEye = $('#panda-eye');
-    if (pandaEye) pandaEye.onclick = () => { // 隐私遮蔽:默认密文,点按临时显形
-      const show = pandaInput.type === 'password';
-      pandaInput.type = show ? 'text' : 'password';
-      pandaEye.textContent = show ? T('panda.hide') : T('panda.show');
+    save.onclick = () => write(false);
+    clear.onclick = () => write(true);
+    eye.onclick = () => {
+      const show = secret.type === 'password';
+      secret.type = show ? 'text' : 'password';
+      eye.textContent = T(show ? 'panda.hide' : 'panda.show');
     };
-  }
-  // Twitch 凭证(Client ID + Secret):两栏任一变化即合并保存;Secret 同样默认密文
-  const twId = $('#twitch-id'), twSec = $('#twitch-secret');
-  if (twId && twSec) {
-    let twTimer = null;
-    const twSave = () => {
-      clearTimeout(twTimer);
-      twTimer = setTimeout(async () => {
-        const r = await window.csapi.setTwitch({ id: twId.value.trim(), secret: twSec.value.trim() });
-        if (r && r.ok) { SETTINGS.twitchClientId = twId.value.trim(); SETTINGS.twitchSecret = twSec.value.trim(); toast(T('toast.twitch.saved')); }
-      }, 700);
-    };
-    twId.oninput = twSave;
-    twSec.oninput = twSave;
-    const twEye = $('#twitch-eye');
-    if (twEye) twEye.onclick = () => {
-      const show = twSec.type === 'password';
-      twSec.type = show ? 'text' : 'password';
-      twEye.textContent = show ? T('panda.hide') : T('panda.show');
-    };
-  }
+  };
+  bindCredentials('panda', [$('#panda-token')], ([token]) => window.csapi.setPanda(token));
+  bindCredentials('twitch', [$('#twitch-id'), $('#twitch-secret')], ([id, secret]) => window.csapi.setTwitch({ id, secret }));
+  pandaNote();
   $('#btn-unlock').onclick = () => window.csapi.unlock();
   $('#btn-feedback').onclick = () => window.csapi.openExternal(`${FEEDBACK_REPO}/issues/new/choose`); // 反馈与支持:打开模板选择页(3 类模板卡片自选)
   const fbTheme = $('#fb-theme');
@@ -2081,29 +2116,21 @@ $('#upd-close').onclick = hideUpdDialog;
 // 一键更新:点击后按钮转为进度条,完成后变「重启并安装」;主进程经 push:upd-dl 推送每个进度
 const updInst = $('#upd-install');
 if (updInst) updInst.onclick = async () => {
-  if (updPhase === 'ready') { window.csapi.applyUpdate(); return; } // 二次点击=重启生效
+  if (updPhase === 'ready') { // 二次点击=重启生效:退出前最多 3s,按钮先给出反馈;主进程拒绝(开发态等)则恢复可点
+    updInst.disabled = true; updInst.textContent = T('upd.dlg.applying');
+    const ok = await window.csapi.applyUpdate();
+    if (!ok) { updInst.disabled = false; updInst.textContent = T('upd.dlg.restart'); }
+    return;
+  }
   if (updPhase === 'downloading' || updPhase === 'verifying') return;
   updInst.disabled = true;
   await window.csapi.installUpdate(); // 终态由 onUpdDl 事件渲染,这里只是触发
 };
 window.csapi.onUpdDl?.((d) => {
-  updPhase = d.phase;
-  const inst = $('#upd-install'), msg = $('#upd-msg');
-  if (!inst || !msg || $('#upd').classList.contains('hidden')) return;
-  if (d.phase === 'downloading') {
-    inst.disabled = true;
-    inst.textContent = T('upd.dlg.dling', { p: d.total ? Math.min(99, Math.round((d.received / d.total) * 100)) : 0 });
-  } else if (d.phase === 'verifying') {
-    inst.disabled = true;
-    inst.textContent = T('upd.dlg.verify');
-  } else if (d.phase === 'ready') {
-    inst.disabled = false;
-    inst.textContent = T('upd.dlg.restart');
-  } else if (d.phase === 'error') {
-    inst.disabled = false;
-    inst.textContent = T('upd.dlg.install');
-    msg.textContent = updFailText(d.msg);
-  }
+  updDl = d; updPhase = d.phase;
+  const upd = $('#upd');
+  if (!upd || upd.classList.contains('hidden')) return; // 弹窗关闭期间只记录,重开时由 showUpdDialog 按 updDl 恢复
+  renderUpdDl(d);
 });
 
 // ---------- FILM×PLAIN 胶片带背景(队色对撞主题;参数全在 .vhs 的 CSS 变量上) ----------
@@ -2160,6 +2187,7 @@ function vhsBuild(root) {
 
 (async () => {
   const p = await window.csapi.getInitial();
+  if (widgetVisible === undefined) setWidgetVisible(p.visible);
   DATA = p.data; META = p.meta; APP_VER = p.version || ''; ACRYLIC = !!p.acrylicSupported;
   const bv = $('#brand-ver'); if (bv) bv.textContent = APP_VER ? 'v' + APP_VER : ''; // 题头版本角标
   applyUpdateBadge();

@@ -160,7 +160,7 @@ RainyWatch 常驻桌面、窗口置顶,带有持续的环境动效,透明窗体�
 
 从 [Releases](https://github.com/likeravine233/RainyWatch/releases) 下载,两种包任选(Windows 10 / 11):
 
-- **`RainyWatch-v0.0.3-win-x64.zip`(推荐)**:解压到任意目录,双击 `RainyWatch.exe`——解压一次,此后**每次启动都秒开**。
+- **`RainyWatch-v0.0.5-win-x64.zip`(推荐)**:解压到任意目录,双击 `RainyWatch.exe`——解压一次,此后**每次启动都秒开**。
 - **`RainyWatch-Portable.exe`**:单文件便携版,双击即用;便携形态每次启动都要自解压(约十秒),介意等待请选 zip。
 
 首次启动几秒后出数据。
@@ -186,7 +186,7 @@ npm run dist     # 打包 → dist-release/:Portable.exe + win-x64.zip + SHA256S
 
 | 增强项 | 获取方式(全免费) | 解锁内容 |
 | --- | --- | --- |
-| PandaScore Token | [pandascore.co](https://pandascore.co) 注册(有免费档)→ 控制台生成 API Token → 粘贴到 设置 → 数据 | 直播中比赛的大比分与图号/图名,45 秒同步 |
+| PandaScore Token | [pandascore.co](https://pandascore.co) 注册(有免费档)→ 控制台生成 API Token → 在「设置 → 数据」粘贴并保存 | 直播中比赛的大比分与图号/图名,45 秒同步 |
 | Twitch Client ID / Secret | [dev.twitch.tv/console](https://dev.twitch.tv/console) 用普通 Twitch 账号登录(需先完成邮箱验证并开启两步验证 2FA)→ Register Your Application(名字随意,类别选 Application,回调填 `http://localhost`)→ 复制 Client ID 并生成 Secret → 粘贴到 设置 → 数据 | 英文主播(ESL/BLAST/PGL 等)的开播绿点;未配置时不检测英文主播,也不访问 Twitch |
 
 > 本软件完全免费、无广告、无任何商业行为;所有凭证仅存储在你自己的设备上,不经由任何第三方服务器中转。
@@ -370,7 +370,7 @@ If your machine is tight on resources, dial it down:
 
 Grab either package from [Releases](https://github.com/likeravine233/RainyWatch/releases) (Windows 10 / 11):
 
-- **`RainyWatch-v0.0.3-win-x64.zip` (recommended)**: extract anywhere and double-click `RainyWatch.exe` — extract once, and every launch afterwards is instant.
+- **`RainyWatch-v0.0.5-win-x64.zip` (recommended)**: extract anywhere and double-click `RainyWatch.exe` — extract once, and every launch afterwards is instant.
 - **`RainyWatch-Portable.exe`**: single file, double-click to run; the portable form re-extracts itself on every launch (~10 s), so pick the zip if that bothers you.
 
 First data appears seconds after launch.
@@ -394,7 +394,7 @@ The app **works out of the box**: matches, tournaments, transfers and VRS come f
 
 | Boost | How to get it (all free) | Unlocks |
 | --- | --- | --- |
-| PandaScore Token | Sign up at [pandascore.co](https://pandascore.co) (free tier works) → generate an API token in the dashboard → paste in Settings → Data | Series score & map number/name of live matches, synced every 45 s |
+| PandaScore Token | Sign up at [pandascore.co](https://pandascore.co) (free tier works) → generate an API token in the dashboard → paste and save it under Settings → Data | Series score & map number/name of live matches, synced every 45 s |
 | Twitch Client ID / Secret | Log in at [dev.twitch.tv/console](https://dev.twitch.tv/console) with a regular Twitch account (verify your email and enable two-factor authentication 2FA first) → Register Your Application (any name, category Application, redirect `http://localhost`) → copy the Client ID, generate a Secret → paste in Settings → Data | Live dots for English streams (ESL/BLAST/PGL etc.); without them EN streamers are not checked and Twitch is never contacted |
 
 > This software is completely free — **no ads, no in-app purchases, no commercial activity of any kind**; all credentials are stored on your own device only and never pass through any third-party server.

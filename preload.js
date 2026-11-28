@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('csapi', {
   onMini: (cb) => ipcRenderer.on('push:mini', (e, m) => cb(m)),
   onLocked: (cb) => ipcRenderer.on('push:locked', (e, l) => cb(l)),
   onFocus: (cb) => ipcRenderer.on('push:focus', (e, f) => cb(f)),
+  onVisibility: (cb) => ipcRenderer.on('push:visibility', (e, visible) => cb(visible)),
   onGlassFrame: (cb) => ipcRenderer.on('glass-frame', (e, url) => cb(url)),
   glassFallback: () => ipcRenderer.send('glass-fallback'),
   refresh: () => ipcRenderer.send('refresh'),

@@ -1,9 +1,11 @@
 // RainyWatch(小暴雨助手)— Liquipedia/PandaScore CS2 赛况桌面小组件 · Electron 主进程
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, nativeTheme, Notification, shell, clipboard, desktopCapturer, screen, session, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, nativeTheme, Notification, shell, clipboard, desktopCapturer, screen, session, dialog, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { Store } = require('./lib/store');
+const { validateSettings } = require('./lib/settings');
+const { createCredentials, valid: validCredential } = require('./lib/credentials');
 const { fetchWikiPage, apiQuery, searchPlayers, searchPandaPlayers, lpCooldownUntil } = require('./lib/fetcher');
 const { parseMatches, parseEventMaps, parseEvents, parseTransfers, parsePlayerTeam, parseTeamRoster, parseVrs, parseEventTier, parseEventDates, parseVrsStamp } = require('./lib/parser');
 const { fetchPandaRunning, findForTeams, fetchPandaMatchList, matchKey, mergeFallback, pandaRecentPair, supplementRecent } = require('./lib/live');
@@ -12,6 +14,7 @@ const { enrichFromMatches, enrichFromRankings, decorateMatches, capPool, learnAl
 const { createUpdater } = require('./lib/updater');
 const { createStreamers } = require('./lib/streamers');
 const { isThirdPlace } = require('./src/phase'); // 决赛语境闩锁的季军赛豁免
+const { normalizeTeamName: normTeam } = require('./src/team-normalize');
 const I18N = require('./src/i18n'); // 界面文案字典(托盘/通知随界面语言)
 
 const isShot = process.argv.some(a => a.startsWith('--shot'));
@@ -46,7 +49,7 @@ if (isShot) { // 截图模式隔离 userData(临时目录):截图跑批与用户
 }
 
 // ---------- 状态 ----------
-let store, win = null, tray = null, quitting = false;
+let store, credentials, win = null, tray = null, quitting = false;
 // 单实例:重复双击 exe(portable 自解压完)不再开第二份,直接唤起已有窗口
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 else app.on('second-instance', () => { try { showWindow(); } catch { } });
@@ -87,9 +90,6 @@ const DEFAULTS = {
   etagMatches: '', etagEvents: '', etagTransfers: '',
   mapPool: {},             // 赛事页弹层采到的 BP 图序:key=开赛时间戳ms,跨重启持久
   mapEtags: {},            // 事件页 ETag(304 条件请求,页面没变连正文都不下载)
-  pandaToken: '',         // 可选:回合级实时比分增强
-  twitchClientId: '',     // 可选:英文主播(Twitch)开播检测——用户自建应用凭证,仅存本机
-  twitchSecret: '',       // 与 Client ID 配对;未配置时不检测英文主播,也绝不访问 Twitch
   dateFormat: 'smart',     // 日期显示:smart=今天/明天/周X;weekday=周几;date=具体日期
   upcomingTime: 'both',    // 列表开赛时间显示:start=只看时刻;cd=临近1小时换倒计时;both=临近时「倒计时·时刻」
   lang: 'zh',              // 赛事文本语言:zh=结构词翻译为中文;en=原文
@@ -149,11 +149,6 @@ function notifyNewTransfers() {
 const slugOf = (href) => decodeURIComponent(String(href || '').replace(/^.*\/counterstrike\//, '').replace(/[?#].*$/, ''));
 
 // 某队(比赛侧)命中的关注项:关注队伍 + 高光选手的当前队伍
-// 队伍名归一:去 team/clan/esports 等前缀词与非字母数字,让 PandaScore 队名(slug 无下划线)能对上 Liquipedia 页面 slug
-const normTeam = (s) => String(s || '').toLowerCase()
-  .replace(/\b(team|clan|esports|e-?sports|gaming|club|the)\b/g, '')
-  .replace(/[^a-z0-9]/g, '');
-
 function sideStars(teamName, teamHref) {
   const out = [];
   const slug = String(teamHref || '').replace(/^.*\/counterstrike\//, '').replace(/[?#].*$/, '').toLowerCase();
@@ -175,7 +170,7 @@ function sideStars(teamName, teamHref) {
 }
 
 function pushSettings() {
-  if (win && !win.isDestroyed()) win.webContents.send('push:settings', store.all());
+  if (win && !win.isDestroyed()) win.webContents.send('push:settings', credentials.publicSettings());
 }
 
 // 选手缓存入库(LRU≤100,按 cachedAt 淘汰):来源=显式搜索结果与关注解析产物。
@@ -353,7 +348,7 @@ function trackMatchTransitions() {
 
 // Liquipedia 被限流时的比赛列表兜底:PandaScore 拉基础字段;限流解除后下一次成功抓取自动覆盖切回
 async function pandaMatchesFallback(reason) {
-  const token = store.get('pandaToken');
+  const token = credentials.get('pandaToken');
   if (!token) return;
   try {
     const list = await fetchPandaMatchList(token);
@@ -374,7 +369,7 @@ async function pandaMatchesFallback(reason) {
 // 用 PandaScore 全量列表核实一遍,能对上号的行用真实结束时刻覆盖(显示与存储一起修)
 let recentAudited = false;
 async function auditRecentEnded() {
-  const token = store.get('pandaToken');
+  const token = credentials.get('pandaToken');
   const rec = data.matches?.recent || [];
   if (!token || !rec.length) return;
   try {
@@ -409,7 +404,7 @@ function reappliedSupplement(recent) {
 }
 
 // 赛事池装饰:Panda 系行(补位/兜底,特征是无 eventHref)反查池子换上 LP 赛事名/页链/图标,
-// 评级徽章(tierOf 走 eventHref)随之恢复;LP 行原样跳过。幂等,payload() 每次组装都跑;
+// 评级徽章(tierOf 走 eventHref)随之恢复;LP 行原样跳过。幂等,由 reconcileViewData() 调用;
 // 缓存与 pandaSupplement 存档里始终是原始 Panda 名,装饰只发生在下发管线,信息不丢
 function decorateEvents() {
   const pool = store.get('eventPool');
@@ -427,7 +422,7 @@ function decorateEvents() {
 }
 let recentSupplemented = false;
 async function supplementRecentFromPanda() {
-  const token = store.get('pandaToken');
+  const token = credentials.get('pandaToken');
   if (!token) return;
   try {
     const list = await fetchPandaMatchList(token);
@@ -663,7 +658,7 @@ async function fetchKind(kind) {
     meta = { updatedAt: Date.now(), stale: false, err: '' };
     if (kind === 'matches') { trackMatchTransitions(); checkReminders();
       if (!recentAudited && (data.matches?.recent || []).length) { recentAudited = true; auditRecentEnded(); }
-      if (!recentSupplemented && (data.matches?.recent || []).length && store.get('pandaToken')) { recentSupplemented = true; supplementRecentFromPanda(); } }
+      if (!recentSupplemented && (data.matches?.recent || []).length && credentials.get('pandaToken')) { recentSupplemented = true; supplementRecentFromPanda(); } }
     if (kind === 'transfers') {
       const rows = data.transfers;
       const lastSeen = store.get('lastSeenTransferId');
@@ -856,7 +851,7 @@ function startScheduler() {
     const anyLive = (data.matches?.live || []).length > 0;
     const anyStarting = (data.matches?.upcoming || []).some((m) => m.ts && m.ts <= now && now - m.ts < 30 * 60e3); // 到点未开赛也跑 enrichLive 抢翻:同一 45s 节流阀
     const matchIv = anyLive ? Math.min(iv, 120e3) : iv;
-    if ((anyLive || anyStarting) && store.get('pandaToken') && now - lastPandaAt > 45e3) {
+    if ((anyLive || anyStarting) && credentials.get('pandaToken') && now - lastPandaAt > 45e3) {
       lastPandaAt = now; enrichLive(); return;
     }
     if (now - meta.updatedAt > 60e3 && meta.stale) { fetchKind('matches'); return; } // 失败快速重试
@@ -874,7 +869,7 @@ let lastEventsAt = Date.now(), lastTransfersAt = Date.now(), lastVrsAt = Date.no
 // ---------- 主播直播间开播检测:见 lib/streamers.js ----------
 let lastStreamersAt = Date.now();
 const { streamerStatus, refreshStreamers, wanjiqiState, isPolling: streamerPollingNow, resetTwitchToken } = createStreamers({
-  getStore: () => store, getWin: () => win, pushData: () => pushData(), isShot,
+  getStore: () => store, getCredentials: () => credentials, getWin: () => win, pushData: () => pushData(), isShot,
 });
 
 // PandaScore running 缺席宽限:队名对 -> 连续未命中拍数。图间休息/接口抖动时 running 列表会
@@ -923,7 +918,7 @@ let lastStaleCheckAt = 0;
 async function confirmStaleLive(cands) {
   if (Date.now() - lastStaleCheckAt < 120e3) return; // 核实要走全量列表,限频 2 分钟一次
   lastStaleCheckAt = Date.now();
-  const token = store.get('pandaToken');
+  const token = credentials.get('pandaToken');
   if (!token) return;
   let list;
   try { list = await fetchPandaMatchList(token); } catch { return; } // 限流/token 失效:保持现状,下轮再核
@@ -984,7 +979,7 @@ function promoteStarting(running) {
 }
 
 async function enrichLive() {
-  const token = store.get('pandaToken');
+  const token = credentials.get('pandaToken');
   if (!token) return 'NO_TOKEN';
   let err = '';
   try {
@@ -1090,6 +1085,10 @@ function createWindow() {
   w.on('focus', pushFocus);
   w.on('blur', pushFocus);
   w.on('show', pushFocus);
+  const pushVisibility = () => {
+    if (!w.isDestroyed()) w.webContents.send('push:visibility', w.isVisible() && !w.isMinimized());
+  };
+  for (const event of ['show', 'hide', 'minimize', 'restore']) w.on(event, pushVisibility);
   // hide/minimize 事件只有 Electron 自己调 hide()/minimize() 时才派发;Win+D 对工具窗口的外部 SW_HIDE
   // 不派发(日志里从未出现"即时顶回"可证)—— 这里留痕取证:若出现"收到 hide 事件"说明另有内部隐藏源
   const pinOn = () => store.get('deskPin') && !pinUserHidden;
@@ -1507,7 +1506,7 @@ function setMini(mini, opts = {}) {
     win.setAlwaysOnTop(!!store.get('onTop')); // 迷你条强制置顶是临时行为,退出迷你须恢复用户的置顶设置(图钉模式下始终不置顶)
     if (opts.keepCurrent && !isShot) store.set('bounds', win.getBounds()); // 拖拽还原的新尺寸要持久化;截图模式不落盘
   }
-  win.webContents.send('push:settings', store.all());
+  win.webContents.send('push:settings', credentials.publicSettings());
   win.webContents.send('push:mini', mini);
   if (storeTrayRebuild) storeTrayRebuild(); // 同步托盘"迷你模式"勾选
 }
@@ -1517,7 +1516,7 @@ const { UPD, UPDDL, checkUpdate, updInstall, updApplyRestart, lastCheckAt: updLa
   getWin: () => win, getStore: () => store, ui: (k, v) => ui(k, v), pushData: () => pushData(), isMouseLocked: () => mouseLocked,
 });
 // ---------- 全量队伍池(LP/Panda/VRS 供数,比赛条目规范字段的唯一出处) ----------
-// payload() 每次组装都过一遍:各源并入池子→把规范名/href/队标/VRS 装饰到三区条目→内容有变才回写 store(跨启动保留)
+// 各源并入池子→把规范名/href/队标/VRS 装饰到三区条目→内容有变才回写 store(跨启动保留)
 let _pool = null, _poolSaved = '', _aliasSaved = '';
 function poolSync() {
   if (_pool == null) { // 启动首轮:池子与学习别名一起回灌,保证重启后第一次装饰就已归并
@@ -1538,19 +1537,27 @@ function poolSync() {
   if (ja !== _aliasSaved) { _aliasSaved = ja; store.set('teamAlias', JSON.parse(ja)); }
 }
 function pushData() {
-  if (win && !win.isDestroyed()) win.webContents.send('push:data', payload());
+  if (win && !win.isDestroyed()) {
+    reconcileViewData();
+    win.webContents.send('push:data', payload());
+  }
 }
 const gpuStatus = () => { try { return app.getGPUFeatureStatus(); } catch { return null; } }; // 调试面板诊断软渲染(gpu_compositing=disabled_software=整窗 CPU 光栅)
-function payload(initial) {
+function reconcileViewData() {
   tierArchiveLoad(); // 换表后挂回评级归档(幂等,顺带按级别剪枝)
   matchArchiveLoad(); // 同上,赛果档案
   poolSync(); // 队伍池:并入各源供数,规范字段装饰到比赛条目(幂等)
   decorateEvents(); // 赛事池:Panda 系行换装 LP 赛事名/页链/图标,评级徽章随之恢复(幂等)
+}
+function payload(initial) {
   return {
     data,
     version: app.getVersion(),
     meta: { ...meta, newTransferIds, wanjiqi: wanjiqiState(), sync: syncPhase, update: { state: UPD.state, version: UPD.version, url: UPD.url, canInstall: UPD.canInstall, notes: UPD.notes, dl: { ...UPDDL } } },
-    ...(initial ? { settings: store.all() } : {}), // settings 仅首屏握手携带:运行期设置走 push:settings 专用通道,push:data 每次附带一份全量(含凭证字段)是死载荷
+    ...(initial ? {
+      settings: credentials.publicSettings(),
+      visible: !!win && win.isVisible() && !win.isMinimized(),
+    } : {}),
     acrylicSupported,
     gpu: gpuStatus(),
     glassCaptureActive: captureGlassOn(),
@@ -1746,7 +1753,10 @@ ipcMain.on('unlock', () => {
 ipcMain.on('app:quit', () => { quitting = true; app.quit(); });
 
 // ---------- IPC ----------
-ipcMain.handle('get:initial', () => payload(true));
+ipcMain.handle('get:initial', () => {
+  reconcileViewData();
+  return payload(true);
+});
 // 手动刷新(题头同步点)冷却:bootstrapData 是 4 个页面 + 图序采集的串行队列,
 // 连点会把整条队列反复堆进共享限速器,容易触发 Liquipedia 封禁。30s 冷却 + 重入保护。
 let lastManualRefreshAt = 0;
@@ -1776,7 +1786,7 @@ ipcMain.on('set:size', (e, preset) => {
   if (win && !win.isDestroyed()) {
     applyModeBounds();
     win.setBounds({ ...b });
-    win.webContents.send('push:settings', store.all());
+    win.webContents.send('push:settings', credentials.publicSettings());
   }
 });
 ipcMain.on('transfers-seen', () => {
@@ -1785,21 +1795,11 @@ ipcMain.on('transfers-seen', () => {
   newTransferIds = [];
   pushData();
 });
-// 主进程专属键:凭证、归档/缓存(评级/赛果档案、队伍池、别名表、ETag、图序)、窗口状态、内部统计。
-// set:setting 对渲染层是任意键写入通道,这些键只许主进程或专用 IPC(set:panda/set:twitch/star:*/set:size)落笔,遇之直接跳过
-const MAIN_OWNED_KEYS = new Set([
-  'pandaToken', 'twitchClientId', 'twitchSecret',
-  'starPlayers', 'starTeams', 'playerCache', 'teamPool', 'teamAlias',
-  'matchArchive', 'tierArchive', 'tierRetry2', 'eventPool', 'eventSub', 'pandaSupplement',
-  'mapPool', 'mapEtags', 'endedAt', 'lastSeenTransferId', 'updateSeen',
-  'etagMatches', 'etagEvents', 'etagTransfers', 'etagVrs',
-  'bounds', 'mini', 'sizePreset',
-]);
-ipcMain.on('set:setting', (e, kv) => {
-  if (!kv || typeof kv !== 'object') return;
+ipcMain.on('set:setting', (e, changes) => {
+  const kv = validateSettings(changes);
+  if (!kv) return;
   const transModeBefore = transMode(); // transparent 是创建期属性:改设置前先记下档位
   for (const [k, v] of Object.entries(kv)) {
-    if (MAIN_OWNED_KEYS.has(k)) continue;
     store.set(k, v);
     if (k === 'autostart') applyAutoLaunch();
     if (k === 'onTop' && v && store.get('deskPin')) { // 置顶与图钉互斥:开置顶则退出图钉并解除桌面挂载
@@ -1830,9 +1830,9 @@ ipcMain.on('set:setting', (e, kv) => {
     applyGlassMaterial(); // 档位内换主题:accent/背板实时重挂即可
     applyGlassCapture();
     if (transMode() !== transModeBefore) recreateWindow(); // 只有透明档位变了(玻璃主题进出/取景玻璃开关)才重建窗口
-    else if (win && !win.isDestroyed()) win.webContents.send('push:settings', store.all());
+    else if (win && !win.isDestroyed()) win.webContents.send('push:settings', credentials.publicSettings());
   }
-  else if (win && !win.isDestroyed() && !onlyCollapsed) win.webContents.send('push:settings', store.all());
+  else if (win && !win.isDestroyed() && !onlyCollapsed) win.webContents.send('push:settings', credentials.publicSettings());
   if (storeTrayRebuild) storeTrayRebuild(); // 置顶/不占任务栏等在托盘有对应勾选,保持同步
 });
 
@@ -1841,7 +1841,7 @@ ipcMain.handle('search:players', async (e, q) => {
   const query = String(q || '').trim().slice(0, 40);
   // 双源合并:PandaScore 优先(带当前队伍,免二次解析),LP opensearch 始终并入——
   // 教练/分析员等角色 PandaScore 不收录(zonic/xtqzzz 实测),旧逻辑只在 Panda 空手时才问 LP,全职教练永远搜不出
-  const token = store.get('pandaToken');
+  const token = credentials.get('pandaToken');
   const items = [];
   let pandaErr = false;
   if (token) {
@@ -1873,8 +1873,9 @@ ipcMain.handle('upd:apply', () => updApplyRestart());
 
 // 回合级比分数据源(可选)
 ipcMain.handle('set:panda', async (e, token) => {
-  store.set('pandaToken', String(token || '').trim());
-  if (!store.get('pandaToken')) return { ok: true };
+  if (!validCredential(token) || !credentials.update({ pandaToken: token.trim() })) return { ok: false, err: 'CREDENTIAL_SAVE' };
+  pushSettings();
+  if (!credentials.get('pandaToken')) return { ok: true };
   const err = await enrichLive();
   return err ? { ok: false, err } : { ok: true };
 });
@@ -2276,6 +2277,7 @@ app.whenReady().then(async () => {
     } catch { /* 诊断用 */ }
   }, 30e3);
   store = new Store(path.join(app.getPath('userData'), 'widget-store.json'), DEFAULTS);
+  credentials = createCredentials(store, safeStorage);
   try { // hide-log 封顶:诊断日志只增不删,超 256KB 时截尾保留最近 500 行,防常年无限增长
     const logPath = path.join(app.getPath('userData'), 'hide-log.txt');
     if (fs.statSync(logPath).size > 256 * 1024) {
