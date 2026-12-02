@@ -68,4 +68,17 @@ ok(pool3.eslproleague && pool3.eslproleague.name === 'ESL Pro League', '同名�
 console.log('[6] 空入参安全');
 ok(learnEvents(null, lpMatches, {}) === false && learnEvents(pandaList, null, {}) === false, 'null 列表不炸');
 
+console.log('[7] 阶段页与赛事评级关联');
+const tournament = 'https://liquipedia.net/counterstrike/PGL/2026/Singapore';
+const major = {
+  ...lpRow('Spirit', 'Astralis', 'PGL Major Singapore 2026', tournament + '/Stage_3#Round_1', 'major.png', now),
+  eventTierHref: tournament,
+};
+const supplement = { recent: [pdRow('Team Spirit', 'Astralis', 'PGL Major', now)] };
+const majorPool = {};
+ok(learnEvents(supplement, { recent: [{ ...major, panda: true }] }, majorPool) === false, '已装饰过的补位行不作为 Liquipedia 证据');
+ok(learnEvents(supplement, { recent: [major] }, majorPool) === true, '确认同一场比赛后恢复赛事身份');
+ok(lookupEvent('PGL Major', majorPool)?.name === 'PGL Major Singapore 2026', '补位条目恢复赛事全名');
+ok(lookupEvent('PGL Major', majorPool)?.href === tournament, '补位条目通过赛事主页面取得评级');
+
 console.log(`\n${pass} 项断言全部通过`);

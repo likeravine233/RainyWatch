@@ -8,7 +8,7 @@ const { validateSettings } = require('./lib/settings');
 const { createCredentials, valid: validCredential } = require('./lib/credentials');
 const { fetchWikiPage, apiQuery, searchPlayers, searchPandaPlayers, lpCooldownUntil } = require('./lib/fetcher');
 const { parseMatches, parseEventMaps, parseEvents, parseTransfers, parsePlayerTeam, parseTeamRoster, parseVrs, parseEventTier, parseEventDates, parseVrsStamp } = require('./lib/parser');
-const { fetchPandaRunning, findForTeams, fetchPandaMatchList, matchKey, mergeFallback, pandaRecentPair, supplementRecent } = require('./lib/live');
+const { fetchPandaRunning, findRunningMatch, carryEnrichment, fetchPandaMatchList, matchKey, mergeFallback, pandaRecentPair, supplementRecent } = require('./lib/live');
 const { learnEvents, lookupEvent } = require('./lib/eventpool');
 const { enrichFromMatches, enrichFromRankings, decorateMatches, capPool, learnAlias, loadAliasCanon, aliasCanon } = require('./lib/teampool');
 const { createUpdater } = require('./lib/updater');
@@ -55,6 +55,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); }
 else app.on('second-instance', () => { try { showWindow(); } catch { } });
 let data = { matches: { live: [], upcoming: [], recent: [] }, events: { ongoing: [], upcoming: [] }, transfers: [], rankings: { bySlug: {}, byName: {}, updatedAt: 0 } };
 const PARSE_VER = 2; // 解析器版本:parser 输出变更(如变阵一行拆多选手)就 +1;启动时版本不符的缓存整体作废并丢 etag 强制重抓
+const MATCH_SYNC_VER = 1; // 旧缓存的同步时间可能来自其他页面，首次读取后重新验证比赛列表
 let meta = { updatedAt: 0, stale: false, err: '' };
 // 各数据区首抓状态:pending=还没有任何数据且正在同步(渲染层显示"同步中"挂起态而非"暂无")
 let syncPhase = { matches: 'pending', events: 'pending', transfers: 'pending', rankings: 'pending' };
@@ -352,9 +353,10 @@ async function pandaMatchesFallback(reason) {
   if (!token) return;
   try {
     const list = await fetchPandaMatchList(token);
-    if (!list) return;
+    if (!list || !(list.live.length || list.upcoming.length || list.recent.length)) return;
     data.matches = mergeFallback(list, data.matches); // 合并而非整表替换:LP 慢变元数据(阶段/评级链/图标/直播流)在限流窗口内继续存活
-    meta = { updatedAt: Date.now(), stale: true, err: `Liquipedia 限流(${reason});比赛列表来自 PandaScore 兜底,恢复后自动切回` };
+    if (store.get('etagMatches')) store.set('etagMatches', ''); // PandaScore 已替换列表，下次不能用 Liquipedia 的 304 验证它
+    meta = { ...meta, source: 'panda', stale: true, err: reason };
     trackMatchTransitions();
     checkReminders();
     saveCache();
@@ -398,8 +400,12 @@ async function auditRecentEnded() {
 // 补位行必须每轮重套用:LP 解析会整表替换 recent,只在会话开头补一次的话,
 // 补位行随下一轮替换蒸发(NAVI vs Aurora 实例)——补位源列表存 store('pandaSupplement'),
 // 每轮 LP 解析后无网络开销地重套用;48h 窗外的旧行不再回填
-function reappliedSupplement(recent) {
+function reappliedSupplement(recent, freshMatches) {
   const saved = (store.get('pandaSupplement') || []).filter((r) => (r.endedAt || r.ts || 0) > Date.now() - 48 * 3600e3);
+  if (freshMatches && saved.length) {
+    const pool = store.get('eventPool') || {};
+    if (learnEvents({ recent: saved }, freshMatches, pool)) store.set('eventPool', pool);
+  }
   return supplementRecent(recent, saved);
 }
 
@@ -428,15 +434,16 @@ async function supplementRecentFromPanda() {
     const list = await fetchPandaMatchList(token);
     if (!list) return;
     store.set('pandaSupplement', list.recent || []); // 补位源持久化,供本轮之后的所有 LP 解析重套用
-    { // 赛事池学习:Panda 行与 LP 现表同场配对,记「Panda 赛事名 → LP 赛事名/页链/图标」
-      const pool = store.get('eventPool') || {};
-      if (learnEvents(list, data.matches, pool)) store.set('eventPool', pool);
-    }
+    const pool = store.get('eventPool') || {};
+    const labelsChanged = learnEvents(list, data.matches, pool);
+    if (labelsChanged) store.set('eventPool', pool);
     const before = (data.matches?.recent || []).length;
     data.matches.recent = reappliedSupplement(data.matches?.recent || []);
     const added = data.matches.recent.length - before;
-    if (added > 0) {
+    if (added > 0 || labelsChanged) {
       saveCache(); pushData();
+    }
+    if (added > 0) {
       console.log(`[panda-supplement] recent 补充 ${added} 场(LP 未收录):`, data.matches.recent.filter((m) => m.panda).map((m) => `${m.teamA.name} vs ${m.teamB.name}`).join(' ; '));
     }
   } catch (e) { console.error('[panda-supplement]', e.message); }
@@ -520,11 +527,12 @@ function harvestMatchArchive(recent) { // matches 每轮解析后调用:入档 +
   let arcN = 0;
   for (const m of recent) {
     if (!m?.id) continue;
-    const slug = slugOf(m.eventHref).toLowerCase();
+    const eventPage = slugOf(m.eventTierHref || m.eventHref);
+    const slug = eventPage.toLowerCase();
     ma[m.id] = { m, slug, ts: m.ts || 0 };
     const hit = slug && arc[slug];
     if (hit && m.ts && (!hit.start || m.ts < hit.start)) { hit.start = m.ts; arcN++; }
-    if (hit && !hit.page && m.eventHref) { hit.page = slugOf(m.eventHref); arcN++; } // 存量补 page:掉榜条目只有拿到原始大小写页名,回填才够得着
+    if (hit && !hit.page && eventPage) { hit.page = eventPage; arcN++; }
   }
   const now = Date.now();
   for (const [id, e] of Object.entries(ma)) {
@@ -560,10 +568,9 @@ async function tierBackfill() {
   const candByPage = new Map(); // page → { slug, name, icon }:名称/图标取自赛果行的赛事字段,"最近完赛"直接成行
   for (const m of data.matches?.recent || []) {
     if (!m.eventHref) continue;
-    const slug = slugOf(m.eventHref).toLowerCase();
+    const page = slugOf(m.eventTierHref || m.eventHref);
+    const slug = page.toLowerCase();
     if (!slug || (arc[slug] && arc[slug].name && arc[slug].icon && (arc[slug].d1 || arc[slug].dates))) continue; // 名称/图标/日期段齐全的跳过;缺其中任何一项的旧条目重采一次补全
-    const page = slugOf(m.eventHref); // abs() 产出的是完整 URL,api.php 要的是 counterstrike/ 之后的页面名(slugOf 顺带剥锚点+解码);拼整条 URL 会 missingtitle
-    if (!page) continue;
     const prev = candByPage.get(page);
     if (prev) { if (m.ts && (!prev.start || m.ts < prev.start)) prev.start = m.ts; continue; } // 同赛事多场:记最早开赛时间
     candByPage.set(page, { slug, name: m.event, icon: m.eventIcon, start: m.ts || 0, page });
@@ -595,11 +602,26 @@ async function tierBackfill() {
   } catch { retry[page] = Date.now() - 23 * 3600e3; store.set('tierRetry2', retry); } // 抓取失败(多为 LP 限流):1h 后即可再试,不占 24h 整档
 }
 
-async function fetchKind(kind) {
+let matchesFetch;
+let lastMatchAttemptAt = 0;
+function fetchKind(kind) {
+  if (kind !== 'matches') return fetchSource(kind);
+  if (!matchesFetch) lastMatchAttemptAt = Date.now();
+  return matchesFetch ||= fetchSource(kind).finally(() => { matchesFetch = null; });
+}
+
+async function reportMatchSyncFailure(reason) {
+  meta = { ...meta, stale: true, err: reason };
+  saveCache();
+  pushData();
+  await pandaMatchesFallback(reason);
+}
+
+async function fetchSource(kind) {
   // 冷却期内完全静默:Liquipedia 政策是"封禁期间继续请求会延长封禁",重试只会让 IP 等不到解封。
   // matches 走 Panda 兜底;events/transfers/rankings 保持旧数据,冷却结束(封禁解除)后自然重试
   if (lpCooldownUntil() > Date.now()) {
-    if (kind === 'matches') await pandaMatchesFallback('Liquipedia 冷却中');
+    if (kind === 'matches') await reportMatchSyncFailure('Liquipedia 冷却中');
     return;
   }
   try {
@@ -611,13 +633,21 @@ async function fetchKind(kind) {
     };
     const { page, etagKey } = map[kind];
     const r = await fetchWikiPage(page, store.get(etagKey));
-    if (r.notModified) { // 无变化:缓存里的就是最新
-      if (kindNonEmpty(kind)) syncPhase[kind] = 'ready';
-      else store.set(etagKey, ''); // 有 304 记录但缓存是空的(异常态):丢 etag,下轮强制重抓
+    if (r.notModified) { // 只有在本地也有对应数据时，304 才能确认缓存仍然有效
+      if (!kindNonEmpty(kind) || (kind === 'matches' && meta.source === 'panda')) {
+        store.set(etagKey, '');
+        if (kind === 'matches') throw new Error('比赛缓存缺失，等待重新同步');
+        return;
+      }
+      syncPhase[kind] = 'ready';
+      if (kind === 'matches') {
+        meta = { updatedAt: Date.now(), stale: false, err: '' };
+        saveCache();
+        pushData();
+      }
       if (kind === 'rankings' && !(data.rankings || {}).stampSrc) store.set(etagKey, ''); // 旧缓存的日期来自本地抓取(不可信):丢 etag 换一次全量,补页面真实数据日期
       return;
     }
-    if (r.etag) store.set(etagKey, r.etag);
     if (kind === 'matches') {
       const fresh = parseMatches(r.html);
       reHomePromoted(fresh); // LP 还没翻牌的抢翻场次回灌成 upcoming 时,按 promotedIds 留在 live
@@ -633,7 +663,7 @@ async function fetchKind(kind) {
       harvestMatchArchive(fresh.recent || []); // 赛果入本地档案(S 级留 45 天),再把 48h 外的 S 级并回列表
       fresh.recent = mergeMatchArchive(fresh.recent || []);
       data.matches = fresh;
-      data.matches.recent = reappliedSupplement(data.matches.recent); // Panda 补位行逐轮重套用:LP 整表替换不再吞掉已补的场次
+      data.matches.recent = reappliedSupplement(data.matches.recent, fresh); // 用刚同步的比赛匹配缓存补位行的赛事身份
     }
     // events/transfers/rankings:内容与上次相同就不再推送/重渲染(304 挡了大部分,这里挡 200 同文)
     const prevJson = kind === 'matches' ? '' : JSON.stringify(kind === 'events' ? data.events : kind === 'transfers' ? data.transfers : data.rankings);
@@ -652,11 +682,12 @@ async function fetchKind(kind) {
       const stamp = pageStamp || prevR.changedAt || 0;
       data.rankings = { ...fresh, updatedAt: Date.now(), ...(stamp ? { changedAt: stamp } : {}), ...(pageStamp ? { stampSrc: 'page' } : {}) };
     }
+    const etag = r.etag || '';
+    if (store.get(etagKey) !== etag) store.set(etagKey, etag);
     const contentChanged = kind === 'matches' || JSON.stringify(kind === 'events' ? data.events : kind === 'transfers' ? data.transfers : data.rankings) !== prevJson;
-    const wasStale = meta.stale;
+    const wasPending = syncPhase[kind] !== 'ready';
     syncPhase[kind] = 'ready';
-    meta = { updatedAt: Date.now(), stale: false, err: '' };
-    if (kind === 'matches') { trackMatchTransitions(); checkReminders();
+    if (kind === 'matches') { meta = { updatedAt: Date.now(), stale: false, err: '' }; trackMatchTransitions(); checkReminders();
       if (!recentAudited && (data.matches?.recent || []).length) { recentAudited = true; auditRecentEnded(); }
       if (!recentSupplemented && (data.matches?.recent || []).length && credentials.get('pandaToken')) { recentSupplemented = true; supplementRecentFromPanda(); } }
     if (kind === 'transfers') {
@@ -670,13 +701,11 @@ async function fetchKind(kind) {
       }
       if (rows.length) store.set('lastSeenTransferId', rows[0].id);
     }
-    if (contentChanged || wasStale || syncPhase[kind] !== 'ready') { saveCache(); pushData(); }
+    if (contentChanged || wasPending) { saveCache(); pushData(); }
     if (kind === 'transfers' && contentChanged) notifyNewTransfers();
   } catch (e) {
-    meta = { ...meta, stale: true, err: String(e.message || e) };
     console.error('[fetch]', kind, e.message);
-    if (kind === 'matches') await pandaMatchesFallback(String(e.message || e));
-    pushData();
+    if (kind === 'matches') await reportMatchSyncFailure(String(e.message || e));
   }
 }
 
@@ -727,7 +756,14 @@ async function bootstrapData() {
     // LP 慢或冷却时窗口也不再长时间空白(没有缓存的部分由 syncPhase 驱动"同步中"挂起态)
     try {
       const c = JSON.parse(fs.readFileSync(cacheFile(), 'utf8'));
-      if (c.pver === PARSE_VER) { data = c.data; meta = c.meta; }
+      if (c.pver === PARSE_VER) {
+        data = c.data;
+        meta = c.meta;
+        if (c.matchSyncVer !== MATCH_SYNC_VER) {
+          meta = { updatedAt: 0, stale: true, err: '' };
+          if (store.get('etagMatches')) store.set('etagMatches', '');
+        }
+      }
       else { // 解析器升级:旧解析产物不可信,作废并丢 etag —— 不然页面 304 会一直沿用旧数据,解析侧修复落不了地
         ['etagMatches', 'etagEvents', 'etagTransfers', 'etagVrs'].forEach((k) => store.set(k, ''));
       }
@@ -840,7 +876,7 @@ let mapMeta = {}, lastMapHarvestAt = 0;
 function cacheFile() { return path.join(app.getPath('userData'), 'cache.json'); }
 function saveCache() { // cache.json 唯一写入口:数据与追踪状态(判重/转变检测)一并落盘。此前 saveTrackState 与本函数双写互覆,notifiedPre/prevLive 从不落盘存活
   if (useMock) return; // mock 数据绝不落盘:--mock/--shot 运行曾把演示变阵写进真实缓存,用户重启后看到一会儿假数据(mapPool 教训的同族,此处治整包)
-  try { fs.writeFileSync(cacheFile(), JSON.stringify({ data, meta, pver: PARSE_VER, notifiedPre: [...notifiedPre].slice(-200), prevLive: [...prevLiveIds].slice(-200) })); } catch { }
+  try { fs.writeFileSync(cacheFile(), JSON.stringify({ data, meta, pver: PARSE_VER, matchSyncVer: MATCH_SYNC_VER, notifiedPre: [...notifiedPre].slice(-200), prevLive: [...prevLiveIds].slice(-200) })); } catch { }
 }
 
 function startScheduler() {
@@ -854,8 +890,10 @@ function startScheduler() {
     if ((anyLive || anyStarting) && credentials.get('pandaToken') && now - lastPandaAt > 45e3) {
       lastPandaAt = now; enrichLive(); return;
     }
-    if (now - meta.updatedAt > 60e3 && meta.stale) { fetchKind('matches'); return; } // 失败快速重试
-    if (now - (meta.updatedAt || 0) > matchIv) { fetchKind('matches'); return; }
+    const matchDue = meta.stale ? now - lastMatchAttemptAt >= 60e3 : now - (meta.updatedAt || 0) > matchIv;
+    if (!matchesFetch && matchDue) {
+      fetchKind('matches'); return;
+    }
     if (now - (lastEventsAt || 0) > 30 * 60e3) { lastEventsAt = now; fetchKind('events'); return; }
     if (now - (lastTransfersAt || 0) > 30 * 60e3) { lastTransfersAt = now; fetchKind('transfers'); return; }
     if (now - (lastVrsAt || 0) > 6 * 3600e3) { lastVrsAt = now; fetchKind('rankings'); return; }
@@ -872,25 +910,10 @@ const { streamerStatus, refreshStreamers, wanjiqiState, isPolling: streamerPolli
   getStore: () => store, getCredentials: () => credentials, getWin: () => win, pushData: () => pushData(), isShot,
 });
 
-// PandaScore running 缺席宽限:队名对 -> 连续未命中拍数。图间休息/接口抖动时 running 列表会
+// PandaScore running 缺席宽限:场次 ID -> 连续未命中拍数。图间休息/接口抖动时 running 列表会
 // 短暂移除比赛,不立刻清增强数据,否则"第N图/大比分"会闪没
 const pandaMiss = new Map();
 const promotedIds = new Set(); // 抢翻成 live 的场次 id:LP 重抓还没翻牌时靠它留在 live,防「live↔即将开赛」横跳
-
-// matches 每次重抓都整表换新对象:把旧 live 里的增强数据(score/live2/isFinal)按队名对带到新表,
-// 否则每次 LP 刷新后到下一次 enrichLive(≥45s)之间,主卡会闪回"进行中"再跳回比分
-function carryEnrichment(oldLive, freshLive) {
-  const key = (a, b) => [a, b].map((t) => String((t && t.name) || '').toLowerCase()).sort().join('|');
-  const prev = new Map((oldLive || []).map((m) => [key(m.teamA, m.teamB), m]));
-  for (const m of freshLive || []) {
-    const old = prev.get(key(m.teamA, m.teamB));
-    if (!old) continue;
-    if (old.score) m.score = old.score;
-    if (old.live2) m.live2 = old.live2;
-    if (old.isFinal) m.isFinal = old.isFinal;
-    if (!m.stage && old.stage) m.stage = old.stage; // Panda 阶段名兜底跨 LP 重建保持,防阶段标记闪没
-  }
-}
 
 // 回合级实时比分增强(PandaScore,可选)——返回错误串,'' 表示成功
 // LP 的 Matches 页对已完赛场次的下架常滞后数小时,期间该场一直挂 live(主卡长时间显示已结束的比分)。
@@ -963,7 +986,7 @@ function promoteStarting(running) {
   for (let i = ups.length - 1; i >= 0; i--) {
     const m = ups[i];
     if (!m.ts || m.ts > now || now - m.ts > 30 * 60e3) continue;
-    const hit = findForTeams(running, m.teamA.name, m.teamB.name);
+    const hit = findRunningMatch(running, m);
     if (!hit) continue;
     if (hit.series) m.score = hit.swap ? [hit.series[1], hit.series[0]] : hit.series;
     m.live2 = { mapNum: hit.mapNum, ra: hit.swap ? hit.rb : hit.ra, rb: hit.swap ? hit.ra : hit.rb, maps: hit.swap ? hit.maps.map(([a, b]) => [b, a]) : hit.maps, mapName: hit.mapName || '', mapNames: hit.mapNames || [] };
@@ -986,11 +1009,13 @@ async function enrichLive() {
     const running = await fetchPandaRunning(token);
     let hitCount = 0;
     const staleCheck = []; // 连续缺席 running 的场次,稍后统一交给 confirmStaleLive 核实
-    for (const m of data.matches?.live || []) {
-      const pairKey = [m.teamA.name, m.teamB.name].map((n) => String(n || '').toLowerCase()).sort().join('|');
-      const hit = findForTeams(running, m.teamA.name, m.teamB.name);
+    const live = data.matches?.live || [];
+    const liveIds = new Set(live.map((m) => m.id));
+    for (const id of pandaMiss.keys()) if (!liveIds.has(id)) pandaMiss.delete(id);
+    for (const m of live) {
+      const hit = findRunningMatch(running, m);
       if (hit) {
-        pandaMiss.delete(pairKey);
+        pandaMiss.delete(m.id);
         // swap: PandaScore 的 team1/team2 与列表 teamA/teamB 顺序相反时,比分/图分对调
         const ra = hit.swap ? hit.rb : hit.ra;
         const rb = hit.swap ? hit.ra : hit.rb;
@@ -1006,8 +1031,8 @@ async function enrichLive() {
         // 比赛不在 PandaScore running 列表:可能真结束/未收录,也可能只是图间休息(running 会短暂移除)。
         // 连续 3 拍(≥45s/拍,约 2 分多钟)仍缺席才清残留,否则主卡/列表的比分会闪没;
         // 缺席继续累积,过 3 拍后用全量列表核实是否真已结束(见 confirmStaleLive)
-        const miss = (pandaMiss.get(pairKey) || 0) + 1;
-        pandaMiss.set(pairKey, miss);
+        const miss = (pandaMiss.get(m.id) || 0) + 1;
+        pandaMiss.set(m.id, miss);
         if (miss >= 3 && m.live2) { m.live2.ra = null; m.live2.rb = null; } // 降级链:L2 回合分过期;L1 图号图名冻结、L0 决赛语境闩锁(confirmStaleLive 摘场才随对象释放)
         if (miss >= 3 && miss % 4 === 3) staleCheck.push(m);
       }

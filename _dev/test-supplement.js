@@ -1,5 +1,5 @@
 // 判重/补充纯函数测试:node _dev/test-supplement.js(仿 test-pending 先例,零依赖)
-const { isSameMatch, supplementRecent, setLearnedAliases } = require('../lib/live');
+const { isSameMatch, supplementRecent, setLearnedAliases, mergeFallback, findRunningMatch, carryEnrichment, matchKey } = require('../lib/live');
 
 let pass = 0, fail = 0;
 const ok = (cond, name) => { if (cond) pass++; else { fail++; console.error('  ✗', name); } };
@@ -28,6 +28,36 @@ ok(!isSameMatch(lp('NAVI', 'MOUZ', now), pd('FaZe', 'Vitality', now)), '6 不同
 
 // 7 缺 ts 的 Panda 行不会进入 recent 管线(past 接口已过滤),走队名判定时视为不同场次 → 不补充
 ok(!isSameMatch(lp('NAVI', 'MOUZ', now), pd('NAVI', 'MOUZ', undefined)), '7 缺 ts 不判同场(上游保证 recent 行必有 ts)');
+
+const currentTournament = 'https://liquipedia.net/counterstrike/PGL/2026/Singapore';
+const majorMatch = lp('NAVI', 'MOUZ', now, { event: 'PGL Major Singapore 2026', eventTierHref: currentTournament });
+majorMatch.teamA.href = '/Natus_Vincere';
+majorMatch.teamB.href = '/MOUZ';
+const olderMeeting = lp('NAVI', 'MOUZ', now - 24 * H, { event: 'Another Tournament', eventTierHref: '/different-tournament' });
+const fallback = mergeFallback({ recent: [
+  pd('MOUZ', 'NAVI', now + 60e3, { event: 'PGL Major' }),
+  pd('MOUZ', 'NAVI', now + 24 * H, { event: 'Unknown tournament' }),
+] }, { recent: [majorMatch, olderMeeting] });
+ok(fallback.recent[0].eventTierHref === currentTournament, '兜底沿用同场赛事评级，忽略隔日对阵');
+ok(fallback.recent[0].teamA.href === '/MOUZ', '对手顺序不同时沿用各自队伍链接');
+ok(!fallback.recent[1].eventTierHref && fallback.recent[1].event === 'Unknown tournament', '没有同场证据时保留原名和未知评级');
+
+const first = { ...majorMatch, id: 'lp-round-one', stage: 'Round 1', score: [1, 0], isFinal: true };
+const rematch = lp('NAVI', 'MOUZ', now + 2 * H, { id: 'lp-round-two' });
+const firstRefresh = lp('NAVI', 'MOUZ', now, { id: first.id });
+const correctedStage = lp('NAVI', 'MOUZ', now, { id: first.id, stage: 'Semifinal' });
+carryEnrichment([first], [rematch, firstRefresh, correctedStage]);
+ok(!rematch.stage && !rematch.score && !rematch.isFinal, '同队当天重赛不沿用阶段、比分或决赛状态');
+ok(firstRefresh.stage === 'Round 1' && firstRefresh.score?.[0] === 1, '同一场刷新保留已核实的阶段和比分');
+ok(correctedStage.stage === 'Semifinal' && !correctedStage.isFinal, '源站更正阶段时不沿用旧决赛状态');
+const closeFallback = mergeFallback({ live: [pd('NAVI', 'MOUZ', rematch.ts)] }, { live: [first] });
+ok(!closeFallback.live[0].stage, '源站限流时也不沿用两小时前的阶段');
+const running = { id: 'panda-123', t1: 'MOUZ', key: matchKey('NAVI', 'MOUZ'), scheduledAt: now, beginAt: now + 60e3 };
+ok(findRunningMatch([running], firstRefresh)?.swap === true, '按开赛时间配对同场直播，并校正比分方向');
+ok(!findRunningMatch([running], rematch), '不把同队另一场直播配到当前场次');
+ok(!findRunningMatch([running, { ...running, id: 'panda-456' }], firstRefresh), '跨源出现多个候选时不猜');
+ok(findRunningMatch([running], { ...firstRefresh, id: running.id, ts: rematch.ts })?.id === running.id, 'Panda 原生比赛用场次 ID 匹配');
+ok(!findRunningMatch([running], { ...firstRefresh, ts: 0 }), '缺开赛时间时不能只凭队名配对跨源直播');
 
 // —— supplementRecent 集成 ——
 const lpRecent = [

@@ -5,9 +5,11 @@
 (function (global) {
   // 整句/前缀正则(优先级高于子串替换)
   const RULES = [
-    [/^Group\s+([A-Z0-9]+)\s*[:：]\s*(.+)$/i, '小组赛$1组 · $2'],
+    [/^Group\s+([A-Z0-9]+)\s*(?:[:：]|\s[-–—]\s)\s*(.+)$/i, '小组赛$1组 · $2'],
     [/^Group\s+([A-Z0-9]+)$/i, '小组赛$1组'],
+    [/\bStage\s+(\d+)\b/i, (_, n) => `第${'一二三四五六七八九十'[n - 1] || n}阶段`],
     [/\bRound of (\d+)/i, '$1强赛'],
+    [/\bSwiss\s+Round\s+(\d+)\b/i, '瑞士轮第$1轮'],
     [/\bRound (\d+)/i, '第$1轮'],
   ];
   // 子串替换词表(长词在前,避免 Final 吃掉 Grand Final)
@@ -41,10 +43,33 @@
   function tr(text, lang) {
     const s = String(text ?? '');
     if (lang === 'en' || !s) return s;
-    let out = s;
+    let out = s.replace(/\b(quarter|semi)[\s_–—-]+(?=finals?\b)/gi, '$1');
     for (const [re, rep] of RULES) out = out.replace(re, rep);
     for (const [re, zh] of WORDS) out = out.replace(re, zh);
     return out;
+  }
+
+  function matchStageLabel(stage, eventHref, lang) {
+    const raw = String(stage ?? '').trim();
+    const page = String(eventHref ?? '').match(
+      /^https:\/\/liquipedia\.net\/counterstrike\/[^?#]+\/(Stage_(\d+)|Playoffs)(?:\?[^#]*)?(?:#(.*))?$/i
+    );
+    if (!page) return tr(raw, lang);
+
+    const [, , stageNumber, anchor] = page;
+    const round = /^Round_(\d+)$/i.exec(anchor || '');
+    const detail = raw || (round ? `Round ${round[1]}` : '');
+    if (stageNumber) {
+      const heading = `Stage ${stageNumber}`;
+      // 卡片明确给出的阶段优先，同一阶段只显示一次。
+      return tr(/\bStage\s+\d+\b/i.test(detail) ? detail : [heading, detail].filter(Boolean).join(' · '), lang);
+    }
+    if (!detail) {
+      const heading = (anchor || '').replace(/_/g, ' ');
+      return tr(/^(?:(?:quarter|semi)[\s-]?finals?|grand final|3rd place match)$/i.test(heading)
+        ? heading : 'Playoffs', lang);
+    }
+    return tr(/^Round\s+\d+$/i.test(detail) ? `Playoffs · ${detail}` : detail, lang);
   }
 
   // 赛事日期段:"Aug 31 – Dec 12" → "8月31日 – 12月12日";"Sep 06 – 14" → "9月6日 – 14日"
@@ -214,7 +239,7 @@
   const UI = {
     zh: {
       'brand.name': '小暴雨助手',
-      'sync.dot': '同步正常 · 点击刷新(30 秒冷却,防限流)',
+      'sync.dot': '比赛列表同步正常 · 点击刷新(30 秒冷却,防限流)',
       'sync.refreshing': '正在手动刷新…', 'sync.cooldown': '刷新太频繁,{n} 秒后再试', 'sync.busy': '正在同步中,请稍候',
       'btn.mini': '切换迷你模式', 'btn.pin': '窗口置顶(快捷切换)', 'btn.settings': '设置',
       'tab.matches': '比赛', 'tab.events': '赛事', 'tab.transfers': '变阵',
@@ -342,7 +367,7 @@
       'endAgo.now': '刚刚', 'endAgo.min': '{n}分钟前', 'endAgo.hour': '{n}小时前',
       'endAgo.yday': '昨天', 'endAgo.day': '{n}天前',
       'ago.none': '正在同步…', 'ago.now': '刚刚同步', 'ago.min': '{n} 分钟前同步', 'ago.hour': '{n} 小时前同步',
-      'sync.err': '同步出错:{e}', 'sync.stale': '数据可能过期(网络受限)', 'sync.ok': '同步正常',
+      'sync.err': '同步出错:{e}', 'sync.failed': '同步失败', 'sync.cached': '缓存赛况', 'sync.fallback': '备用数据',
       'fmt.min': '{n} 分钟', 'fmt.hour': '{h} 小时 {m} 分',
       'day.today': '今天', 'day.tomorrow': '明天', 'day.yday': '昨天',
       'star.follow': '关注该队伍', 'star.unfollow': '取消关注',
@@ -434,7 +459,7 @@
     },
     en: {
       'brand.name': 'RainyWatch',
-      'sync.dot': 'Synced · click to refresh (30s cooldown)',
+      'sync.dot': 'Match list synced · click to refresh (30s cooldown)',
       'sync.refreshing': 'Refreshing…', 'sync.cooldown': 'Too soon — retry in {n}s', 'sync.busy': 'Sync in progress, please wait',
       'btn.mini': 'Toggle mini mode', 'btn.pin': 'Always on top (quick toggle)', 'btn.settings': 'Settings',
       'tab.matches': 'Matches', 'tab.events': 'Events', 'tab.transfers': 'Transfers',
@@ -562,7 +587,7 @@
       'endAgo.now': 'just now', 'endAgo.min': '{n}m ago', 'endAgo.hour': '{n}h ago',
       'endAgo.yday': 'yesterday', 'endAgo.day': '{n}d ago',
       'ago.none': 'Syncing…', 'ago.now': 'Synced just now', 'ago.min': 'Synced {n} min ago', 'ago.hour': 'Synced {n} h ago',
-      'sync.err': 'Sync error: {e}', 'sync.stale': 'Data may be stale (network limited)', 'sync.ok': 'Sync OK',
+      'sync.err': 'Sync error: {e}', 'sync.failed': 'Sync failed', 'sync.cached': 'Cached matches', 'sync.fallback': 'Fallback data',
       'fmt.min': '{n} min', 'fmt.hour': '{h} h {m} min',
       'day.today': 'Today', 'day.tomorrow': 'Tomorrow', 'day.yday': 'Yesterday',
       'star.follow': 'Follow team', 'star.unfollow': 'Unfollow',
@@ -775,7 +800,7 @@
     if (fun) return en ? `${p} stays at ${team || 'the team'}, just in a new role` : `${p}还在${team || '队内'},只是换了个角色`;
     return en ? `${p} takes on a new role at ${team || 'the team'}` : `${p}在${team || '队内'}进行队内角色调整`;
   }
-  const api = { tr, trDates, tierLabel, roleLabel, transferNote, country, abbr, abbrEvent, zhEvent, transferStory, transferDir, uit, UI };
+  const api = { tr, matchStageLabel, trDates, tierLabel, roleLabel, transferNote, country, abbr, abbrEvent, zhEvent, transferStory, transferDir, uit, UI };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.I18N = api;
 })(typeof window !== 'undefined' ? window : globalThis);

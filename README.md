@@ -160,7 +160,7 @@ RainyWatch 常驻桌面、窗口置顶,带有持续的环境动效,透明窗体�
 
 从 [Releases](https://github.com/likeravine233/RainyWatch/releases) 下载,两种包任选(Windows 10 / 11):
 
-- **`RainyWatch-v0.0.5-win-x64.zip`(推荐)**:解压到任意目录,双击 `RainyWatch.exe`——解压一次,此后**每次启动都秒开**。
+- **`RainyWatch-v0.0.6-win-x64.zip`(推荐)**:解压到任意目录,双击 `RainyWatch.exe`——解压一次,此后**每次启动都秒开**。
 - **`RainyWatch-Portable.exe`**:单文件便携版,双击即用;便携形态每次启动都要自解压(约十秒),介意等待请选 zip。
 
 首次启动几秒后出数据。
@@ -370,7 +370,7 @@ If your machine is tight on resources, dial it down:
 
 Grab either package from [Releases](https://github.com/likeravine233/RainyWatch/releases) (Windows 10 / 11):
 
-- **`RainyWatch-v0.0.5-win-x64.zip` (recommended)**: extract anywhere and double-click `RainyWatch.exe` — extract once, and every launch afterwards is instant.
+- **`RainyWatch-v0.0.6-win-x64.zip` (recommended)**: extract anywhere and double-click `RainyWatch.exe` — extract once, and every launch afterwards is instant.
 - **`RainyWatch-Portable.exe`**: single file, double-click to run; the portable form re-extracts itself on every launch (~10 s), so pick the zip if that bothers you.
 
 First data appears seconds after launch.

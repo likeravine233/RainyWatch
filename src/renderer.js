@@ -23,6 +23,7 @@ const RELEASE_NOTES = {
   '0.0.2': { code: '昨夜来电', quote: 'We go forth and multiply!' },
   '0.0.3': { code: '环形绿洲', quote: '在此处寻光明' },
   '0.0.5': { code: '破碎映像', quote: '今天是天赐的礼物' },
+  '0.0.6': { code: '破碎映像', quote: '今天是天赐的礼物' },
 };
 // 界面文案取词(lang 设置驱动),{n} 类占位替换
 const UIL = () => (SETTINGS && SETTINGS.uiLang) || 'zh'; // 界面语言(独立设置,界面只管界面;赛事文本用 LANG)
@@ -284,6 +285,13 @@ const LANG = () => (SETTINGS && SETTINGS.lang) || 'zh';
 const ROLELANG = () => (SETTINGS && SETTINGS.roleLang) || 'zh'; // 选手角色显示:与"赛事文本语言"是两个独立设置
 const STORYSTYLE = () => (SETTINGS && SETTINGS.storyStyle) || 'pro'; // 变阵解说风格:pro=标准措辞,fun=社区梗([一半生活电视]xx板凳xx)
 const tr = (s) => (window.I18N ? window.I18N.tr(s, LANG()) : String(s ?? ''));
+const matchStage = (m) => window.I18N.matchStageLabel(m.stage, m.eventHref, LANG());
+function heroEvent(m) {
+  const name = evName(m.event);
+  const stage = matchStage(m);
+  const label = [name, stage].filter(Boolean).join(' · ');
+  return `<span class="hero-ev" title="${esc(label)}">${esc(name)}${stage ? ` <span class="stage">· ${esc(stage)}</span>` : ''}</span>`;
+}
 // 地图中文名(完美世界国服译名):数据源(PandaScore/未来 LPDB)只给英文,语言=中文时显示译名,表外地图回退原文
 const MAP_ZH = {
   mirage: '荒漠迷城', 'dust ii': '炙热沙城Ⅱ', dust2: '炙热沙城Ⅱ', inferno: '炼狱小镇',
@@ -377,7 +385,7 @@ const TIER_RANK = { C: 1, B: 2, A: 3, S: 4 };
 function applyTierFilter(s) {
   const min = SETTINGS && SETTINGS.minTier;
   if (!min || min === 'all' || !TIER_RANK[min]) return s;
-  const pass = (m) => (TIER_RANK[tierOf(m.eventHref)] || 0) >= TIER_RANK[min];
+  const pass = (m) => (TIER_RANK[tierOf(m.eventTierHref || m.eventHref)] || 0) >= TIER_RANK[min];
   return { live: s.live.filter(pass), upcoming: s.upcoming.filter(pass), recent: s.recent.filter(pass) };
 }
 // 赛果结束标记:仿系统推送的粗粒度时间段(刚刚/N分钟前/N小时前/昨天/N天前/日期),不带"约"、不精确到分
@@ -582,9 +590,9 @@ function renderHero() {
       <div class="hero-top">
         <span class="live-dot"></span><span class="chip live">LIVE</span>
         ${isPinned ? PIN_CHIP : ''}
-        ${tierChip(m.eventHref)}
+        ${tierChip(m.eventTierHref || m.eventHref)}
         ${m.format ? `<span class="chip fmt">${esc(m.format)}</span>` : ''}
-        <span class="hero-ev">${esc(evName(m.event))}${m.stage ? ` <span class="stage">· ${esc(tr(m.stage))}</span>` : ''}</span>
+        ${heroEvent(m)}
       </div>
       <div class="hero-main">
         <div class="hero-bg-score"><span class="hbg hbg-a">${esc(sa)}</span><span class="hbg hbg-b">${esc(sb)}</span></div>
@@ -637,9 +645,9 @@ function renderHero() {
     HH = `
       <div class="hero-top">
         ${isPinned ? PIN_CHIP : `<span class="chip">${T('hero.next')}</span>`}
-        ${tierChip(m.eventHref)}
+        ${tierChip(m.eventTierHref || m.eventHref)}
         ${m.format ? `<span class="chip fmt">${esc(m.format)}</span>` : ''}
-        <span class="hero-ev">${esc(evName(m.event))}${m.stage ? ` <span class="stage">· ${esc(tr(m.stage))}</span>` : ''}</span>
+        ${heroEvent(m)}
       </div>
       <div class="hero-main">
         <div class="hero-bg-score"><span class="hbg hbg-a">0</span><span class="hbg hbg-b">0</span></div>
@@ -669,8 +677,8 @@ function renderHero() {
     hero.style.setProperty('--tc-b', tColor(m.teamB));
     HH = `
       <div class="hero-top"><span class="chip">${T('hero.recent')}</span>
-        ${tierChip(m.eventHref)}
-        <span class="hero-ev">${esc(evName(m.event))}${m.stage ? ` <span class="stage">· ${esc(tr(m.stage))}</span>` : ''}</span></div>
+        ${tierChip(m.eventTierHref || m.eventHref)}
+        ${heroEvent(m)}</div>
       <div class="hero-main">
         <div class="hero-bg-score"><span class="hbg hbg-a">${slotA}</span><span class="hbg hbg-b">${slotB}</span></div>
         <div class="team team-a-block ${m.teamA.isWinner ? 'winner' : 'loser'}" title="${esc(m.teamA.name)}">${logoHtml(m.teamA.logo, m.teamA.name)}${vA}<span class="tname"><span class="tname-txt">${esc(heroName(m.teamA))}</span></span></div>
@@ -991,15 +999,23 @@ function seriesScore(m) {
 function matchRow(m) {
   const starred = starScore(m) > 0;
   const isLive = m.status === 'live';
+  const isResult = (m.forfeit || m.score) && m.status !== 'upcoming';
   const [sa, sb] = seriesScore(m);
+  const eventName = evName(m.event);
+  const stage = matchStage(m);
+  const format = !isLive && !isResult ? m.format : '';
+  const eventTitle = [eventName, stage, format,
+    isResult ? endAgoText(Date.now() - (m.endedAt || m.ts), !m.endedAt || !!m.endedApprox) : '',
+  ].filter(Boolean).join(' · ');
+  const eventRow = `<div class="m-ev${isResult ? ' m-evfin' : ''}" title="${esc(eventTitle)}">${!isLive && !isResult && m.tsPrev ? `<i class="m-shift">${esc(fmtShift(m.ts - m.tsPrev))}</i>` : ''}${tierChip(m.eventTierHref || m.eventHref)}<span class="m-evname">${esc(eventName)}</span>${stage ? `<i class="m-evstage"> · ${esc(stage)}</i>` : ''}${format ? ' · ' + esc(format) : ''}</div>`;
   // 直播行右列三行:大比分(小比分/回合数只属于主卡,列表不重复)/ 赛事名·阶段 / BP 图序(当前图高亮)。
   // 绝不显示开赛时刻——否则看起来像没同步的旧数据。
   // 三行以紧凑行高压进与两行行相同的行高里(不改变行尺寸,图序带只是嵌进队名列让出的纵向空间)
   const right = isLive
-    ? `<div class="m-right"><div class="m-score"><span class="m-live-score">${m.pending ? T('hero.waiting') : `${sa} - ${sb}`}</span></div><div class="m-ev">${tierChip(m.eventHref)}${esc(evName(m.event))}${m.stage ? `<i class="m-evstage"> · ${esc(tr(m.stage))}</i>` : ''}</div>${liveMapsHtml(m)}</div>`
-    : ((m.forfeit || m.score) && m.status !== 'upcoming' // 弃赛(FF:W)无比分也算赛果;时间戳照旧,「弃赛」旗标写在赛事行首,阶段不被省略号吃掉
-        ? `<div class="m-right"><div class="m-score"><span class="m-ago">${endAgoHtml(m)}</span></div><div class="m-ev m-evfin" title="${esc(evName(m.event))}${m.stage ? ' · ' + esc(tr(m.stage)) : ''} · ${esc(endAgoText(Date.now() - (m.endedAt || m.ts), !m.endedAt || !!m.endedApprox))}">${tierChip(m.eventHref)}<span class="m-evname">${esc(evName(m.event))}</span>${m.stage ? `<i class="m-evstage"> · ${esc(tr(m.stage))}</i>` : ''}</div></div>`
-        : `<div class="m-right"><div class="m-time ${upcomingStarted(m.ts) ? 'started' : upcomingSoon(m.ts) ? 'soon' : ''}" data-mtime data-ts="${m.ts}">${upcomingStarted(m.ts) ? `${T('hero.soon')}${CD_DOTS}` : esc(upcomingTimeText(m.ts))}</div><div class="m-ev">${m.tsPrev ? `<i class="m-shift">${esc(fmtShift(m.ts - m.tsPrev))}</i>` : ''}${tierChip(m.eventHref)}${esc(evName(m.event))}${m.format ? ' · ' + esc(m.format) : ''}</div>${mapsChipsHtml(m)}</div>`);
+    ? `<div class="m-right"><div class="m-score"><span class="m-live-score">${m.pending ? T('hero.waiting') : `${sa} - ${sb}`}</span></div>${eventRow}${liveMapsHtml(m)}</div>`
+    : (isResult
+        ? `<div class="m-right"><div class="m-score"><span class="m-ago">${endAgoHtml(m)}</span></div>${eventRow}</div>`
+        : `<div class="m-right"><div class="m-time ${upcomingStarted(m.ts) ? 'started' : upcomingSoon(m.ts) ? 'soon' : ''}" data-mtime data-ts="${m.ts}">${upcomingStarted(m.ts) ? `${T('hero.soon')}${CD_DOTS}` : esc(upcomingTimeText(m.ts))}</div>${eventRow}${mapsChipsHtml(m)}</div>`);
   const url = m.hltv || m.eventHref || m.teamA.href;
   // 星标对阵:本体只保留队伍标记(左渐变+边条);悬停时行向下舒展一行,露出"xx 在阵/队伍 xx"关注内容
   const starLine = starred ? `<div class="m-star-line"><span>★ ${starTags(m).map((s) => esc(s)).join(' · ')}</span></div>` : '';
@@ -1348,11 +1364,19 @@ function vrsStampText(full) {
     : d.toLocaleDateString(loc, { month: 'numeric', day: 'numeric' });
 }
 // ---------- 同步状态 ----------
+function matchSyncLabel(meta) {
+  if (meta.source === 'panda') return T('sync.fallback');
+  if (meta.err) return T('sync.failed');
+  if (meta.stale && meta.updatedAt) return T('sync.cached');
+  return agoText(meta.updatedAt);
+}
+
 function renderMeta() {
   const dot = $('#sync-dot');
-  dot.className = 'sync-dot ' + (META.err ? 'err' : META.stale ? 'stale' : 'ok');
-  dot.title = META.err ? T('sync.err', { e: META.err }) : META.stale ? T('sync.stale') : T('sync.dot');
-  $('#updated').textContent = agoText(META.updatedAt);
+  const state = META.source === 'panda' ? 'stale' : META.err ? 'err' : !META.updatedAt ? 'pending' : META.stale ? 'stale' : 'ok';
+  dot.className = 'sync-dot ' + state;
+  dot.title = META.err ? T('sync.err', { e: META.err }) : state === 'stale' ? T('sync.cached') : state === 'pending' ? T('sync.busy') : T('sync.dot');
+  $('#updated').textContent = matchSyncLabel(META);
   const vf = $('#vrs-foot');
   if (vf) vf.textContent = 'VRS · ' + vrsStampText(false);
   footFit(); // VRS 日期刚变长:挤了就撤未开播主播
@@ -1404,7 +1428,7 @@ function updateTimeLabels() {
   });
   const upd = $('#updated');
   if (upd && META) {
-    const text = agoText(META.updatedAt);
+    const text = matchSyncLabel(META);
     if (upd.textContent !== text) upd.textContent = text;
   }
 }
