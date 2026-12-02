@@ -567,9 +567,9 @@
       <div class="rule" aria-hidden="true"></div>
       <p class="couplet" data-i18n="hero.couplet">“愿虹光永驻天空,也愿有冷雨落下。”</p>
       <p class="pos" data-i18n="hero.pos">常驻桌面的 CS2 赛况小组件:谁在打、比分多少、下一场几点,一瞥即知。</p>
-      <p class="sub" data-i18n="hero.sub">免安装单文件,双击即用;默认数据来自 Liquipedia 公开接口,无需注册任何账号。</p>
+      <p class="sub" data-i18n="hero.sub">Windows 免安装。打开就能查看 Liquipedia 的赛程和赛果，无需注册。</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/likeravine233/RainyWatch/releases" rel="noopener" data-i18n="hero.cta1">下载 Windows 版</a>
+        <a class="btn btn-primary" href="https://github.com/likeravine233/RainyWatch/releases/latest" rel="noopener" data-i18n="hero.cta1">下载 Windows 版</a>
         <a class="btn btn-ghost" href="https://github.com/likeravine233/RainyWatch" rel="noopener" data-i18n="hero.cta2">查看源码</a>
         <a class="tlink" href="https://github.com/likeravine233/RainyWatch#readme" rel="noopener" data-i18n="hero.docs">完整文档 →</a>
       </div>
@@ -595,7 +595,7 @@
         <div class="stat"><b>7</b><span data-i18n="stat.themes">套主题 · Themes</span></div>
         <div class="stat"><b>100+</b><span data-i18n="stat.colors">战队主色 · Team colors</span></div>
         <div class="stat"><b>2</b><span data-i18n="stat.langs">界面语言 · Languages</span></div>
-        <div class="stat"><b>45d</b><span data-i18n="stat.archive">赛果档案 · Result archive</span></div>
+        <div class="stat"><b>45d</b><span data-i18n="stat.archive">S 级赛果本地保留上限</span></div>
       </div>
     </div>
   </section>
@@ -612,7 +612,7 @@
           <span class="tag">Live HUD</span>
           <div>
             <h3 data-i18n="f1.h">直播主卡</h3>
-            <p data-i18n="f1.p">中央大数字是当前图回合比分,配图序带与系列大比分;手枪局、图点、加时、赛点等阶段标签全部由赛制自动推导;点击比分一键复制。</p>
+            <p data-i18n="f1.p">主卡显示系列比分和已知图序。数据源提供逐回合比分时，中央显示当前地图的回合比分，并标出图点、加时等赛况。点击比分即可复制。</p>
           </div>
         </div>
         <div class="row reveal">
@@ -633,7 +633,7 @@
           <span class="tag">Schedule</span>
           <div>
             <h3 data-i18n="f4.h">赛程与赛果</h3>
-            <p data-i18n="f4.p">开赛倒计时随时区自动换算,弃赛场显示 FF / W 旗标;VRS 世界排名徽章与 S / A / B / C 赛事评级一目了然。</p>
+            <p data-i18n="f4.p">开赛时间按所选时区显示，临近开赛时切换为倒计时。数据源提供阶段和轮次时，会显示「第三阶段 · 第1轮」等标签。列表还显示 VRS 排名和赛事评级，弃赛场标注 FF / W。</p>
           </div>
         </div>
         <div class="row reveal">
@@ -648,7 +648,7 @@
           <span class="tag">Resident</span>
           <div>
             <h3 data-i18n="f6.h">省心常驻</h3>
-            <p data-i18n="f6.p">缓存秒开,Liquipedia 官方 API 合规限速;发现新版本只轻轻提醒;托盘常驻、窗口置顶、鼠标穿透、开机自启一应俱全。</p>
+            <p data-i18n="f6.p">启动时先显示上次保存的赛况，再在后台同步。同步失败时会显示状态。支持托盘常驻、窗口置顶、鼠标穿透、开机自启和应用内更新。</p>
           </div>
         </div>
       </div>
@@ -673,9 +673,9 @@
           </figure>
           <figure class="frame">
             <button type="button" class="frame-zoom" aria-label="放大查看:比赛列表截图">
-              <img src="./shots/recent-live.png" alt="比赛列表:倒计时、弃赛旗标与 VRS 排名徽章" width="440" height="830" loading="lazy">
+              <img src="./shots/major-schedule.png" alt="新加坡 Major 的比赛列表，显示第三阶段第 1 轮和赛事评级" width="440" height="830" loading="lazy">
             </button>
-            <figcaption><span data-i18n="cap3">比赛列表 · 真实数据</span><span class="live">LIVE</span></figcaption>
+            <figcaption><span data-i18n="cap3">比赛阶段 · 新加坡 Major</span><span class="live">LIVE</span></figcaption>
           </figure>
         </div>
         <div class="holes" aria-hidden="true"></div>
@@ -696,25 +696,25 @@
           <span class="tag" data-i18n="d1.tag">默认</span>
           <div>
             <h3 data-i18n="d1.h">Liquipedia 公开接口</h3>
-            <p data-i18n="d1.p">零配置:赛程、赛果、图序条、VRS 排名与变阵,装上就有。</p>
+            <p data-i18n="d1.p">无需配置即可同步赛程、赛果、赛事评级和变阵。图序和 VRS 排名在有数据时显示。</p>
           </div>
         </div>
         <div class="row reveal">
           <span class="tag" data-i18n="d2.tag">增强</span>
           <div>
             <h3 data-i18n="d2.h">PandaScore token(免费档)</h3>
-            <p data-i18n="d2.p">在 pandascore.co 免费申请 token 填进设置:直播比赛显示系列大比分与图号,45 秒同步。</p>
+            <p data-i18n="d2.p">在 pandascore.co 免费申请 Token，并填入「设置 → 数据」。可补充 PandaScore 已收录比赛的系列比分、当前图号和近期赛果。</p>
           </div>
         </div>
         <div class="row reveal">
           <span class="tag" data-i18n="d3.tag">进阶</span>
           <div>
             <h3 data-i18n="d3.h">PandaScore 付费档</h3>
-            <p data-i18n="d3.p">回合级实时比分进入主卡中央大数字,追分时刻一目了然。</p>
+            <p data-i18n="d3.p">适用于 PandaScore 提供逐回合数据的场次。该数据可用时，主卡中央显示当前地图的回合比分。</p>
           </div>
         </div>
       </div>
-      <p class="privacy reveal" data-i18n="data.privacy">所有凭证只保存在你自己的电脑上,不经由任何第三方服务器中转;应用不内置任何密钥,完全免费、无广告、无任何商业行为。</p>
+      <p class="privacy reveal" data-i18n="data.privacy">RainyWatch 免费、无广告。你填写的凭证会加密保存在本机，用于直接连接对应的数据服务。</p>
     </div>
   </section>
 
@@ -724,8 +724,7 @@
       <h3 data-i18n="notice.h">⚠️ 认准官方渠道</h3>
       <ul>
         <li data-i18n="notice.1">唯一官方下载渠道是本仓库 Releases 页;下载站、网盘、聊天群里的“RainyWatch”安装包均与本项目无关,请勿使用。</li>
-        <li><span data-i18n="notice.2">每个版本附带 SHA256SUMS.txt,以下命令校验一致才是官方原版:</span> <code translate="no">certutil -hashfile RainyWatch-Portable.exe SHA256</code></li>
-        <li data-i18n="notice.3">应用不内置任何密钥:全部凭证由你自己申请、只存在你电脑上,网络访问仅限 Liquipedia / PandaScore / Twitch 等列明的数据源。</li>
+        <li><span data-i18n="notice.2">用以下命令计算下载文件的 SHA-256，再与发布页附带的 SHA256SUMS.txt 对照。命令以单文件便携版为例。</span> <code translate="no">certutil -hashfile RainyWatch-Portable.exe SHA256</code></li>
       </ul>
     </aside>
   </div>
@@ -739,7 +738,7 @@
       </div>
       <div class="split">
         <div class="reveal">
-          <p data-i18n="oss.p1">Electron 与原生 JavaScript 构建,不依赖前端框架;koffi 提供全局热键等系统能力。仓库同时收录离线开发工具与打包脚本,从克隆到产出便携版 exe 一条命令。</p>
+          <p data-i18n="oss.p1">应用使用 Electron 和原生 JavaScript，koffi 提供全局热键等系统能力。仓库提供构建脚本，可生成单文件便携版和 ZIP 版。</p>
           <p data-i18n="oss.p2">AGPL-3.0 许可,欢迎批评、Issue 与 PR;衍生与服务化需同样开源。</p>
           <div class="stack" aria-hidden="true">
             <span>ELECTRON</span><span>NODE</span><span>KOFFI</span><span>VANILLA JS</span><span>AGPL-3.0</span>
@@ -761,9 +760,9 @@
   <section class="sec finale">
     <div class="wrap reveal">
       <h2 data-i18n="finale.h2">把赛况放回桌面角落。</h2>
-      <p class="fp" data-i18n="finale.p">免安装、免费、无广告——下载后双击,几秒后出数据。</p>
+      <p class="fp" data-i18n="finale.p">ZIP 版解压后运行 RainyWatch.exe。单文件便携版下载后直接双击。</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/likeravine233/RainyWatch/releases" rel="noopener" data-i18n="hero.cta1">下载 Windows 版</a>
+        <a class="btn btn-primary" href="https://github.com/likeravine233/RainyWatch/releases/latest" rel="noopener" data-i18n="hero.cta1">下载 Windows 版</a>
         <a class="btn btn-ghost" href="https://github.com/likeravine233/RainyWatch" rel="noopener" data-i18n="hero.cta2">查看源码</a>
       </div>
       <p class="echo" data-i18n="finale.echo">愿虹光永驻天空,也愿有冷雨落下。</p>
@@ -876,46 +875,45 @@
       'hero.t2': 'CS2 MATCH WIDGET',
       'hero.couplet': '“Long may rainbows adorn the sky — and let it rain cold on thee.”',
       'hero.pos': 'Live scores, countdowns, results and roster moves — pinned to a corner of your desktop, readable at a glance.',
-      'hero.sub': 'A single portable executable, no installation. Data comes from Liquipedia\u2019s public API out of the box — no account required.',
+      'hero.sub': 'No installation required on Windows. Open the app to see schedules and results from Liquipedia without an account.',
       'hero.cta1': 'Download for Windows', 'hero.cta2': 'View source', 'hero.docs': 'Full documentation →',
       'hero.meta': 'Windows 10 / 11 · Portable · AGPL-3.0 · v0.0.6',
       'intro.label': 'Overview', 'intro.h2': 'Glance, and you know.',
       'intro.lede': 'RainyWatch lives in a corner of your desktop: who is playing, the live score, when the next match starts, who just won, who moved where — no alt-tabbing, one glance is enough.',
       'intro.p': 'The UI speaks Chinese and English; keep it always-on-top, tack it to the desktop with the pin, shrink it to a score capsule, or tuck it into the tray.',
-      'stat.themes': 'Themes', 'stat.colors': 'Team colors', 'stat.langs': 'UI languages', 'stat.archive': 'Result archive',
+      'stat.themes': 'Themes', 'stat.colors': 'Team colors', 'stat.langs': 'UI languages', 'stat.archive': 'Max. local retention for S-tier results',
       'features.label': 'Features', 'features.h2': 'Built for the glance',
       'f1.h': 'Live match HUD',
-      'f1.p': 'The central number is the current map\u2019s round score, with the veto strip and series score beside it; pistol round, map point, overtime and match point chips are derived from the format automatically — click the score to copy it.',
+      'f1.p': 'The main card shows the series score and map order when available. With round-level data, it displays the current map score in the center and flags moments such as map point and overtime. Click the score to copy it.',
       'f2.h': 'Follow & reminders',
       'f2.p': 'Star teams and players — matching matches are pinned to the top and highlighted; get system reminders 5 / 10 / 15 / 30 minutes before start and a flash report when a followed match ends.',
       'f3.h': 'Transfer stories',
       'f3.p': 'Benched, loaned, promoted to the main roster, retired — a dozen-plus roster moves each get a one-line story; new moves raise a NEW badge and a system notification.',
       'f4.h': 'Schedule & results',
-      'f4.p': 'Countdowns adapt to your timezone automatically, forfeits show FF / W plates, and VRS world-ranking badges plus S / A / B / C tournament tiers read at a glance.',
+      'f4.p': 'Start times use your selected time zone and switch to a countdown near kickoff. When the schedule includes phase and round data, labels show both, such as “Stage 3 · Round 1”. The list also shows VRS rankings, tournament tiers and FF / W for forfeits.',
       'f5.h': 'Seven themes & mini mode',
       'f5.p': 'Switch instantly with a circular reveal; clash waves and film-strip ambience can be toggled per effect; shrink to a score capsule and double-click to restore.',
       'f6.h': 'Quietly resident',
-      'f6.p': 'Cache-first startup, polite rate-limited access to Liquipedia\u2019s official API, gentle update nudges; tray, always-on-top, click-through and autostart included.',
-      'cap1': 'Tactical · demo data', 'cap2': 'Transfers · demo data', 'cap3': 'Match list · live data',
+      'f6.p': 'The app shows the last saved match data at launch and syncs in the background. It indicates when syncing fails. Options include tray mode, always-on-top, click-through, Windows startup and in-app updates.',
+      'cap1': 'Tactical · demo data', 'cap2': 'Transfers · demo data', 'cap3': 'Match stages · Singapore Major',
       'showcase.note': 'Screenshots use built-in demo data unless tagged LIVE — teams, events and scores are samples.',
       'data.label': 'Data', 'data.h2': 'Works out of the box, boosts when you want',
       'd1.tag': 'Default', 'd1.h': 'Liquipedia public API',
-      'd1.p': 'Zero setup: schedule, results, veto strips, VRS rankings and transfers from the first launch.',
+      'd1.p': 'Schedules, results, tournament tiers and roster moves sync without setup. Map order and VRS rankings appear when available.',
       'd2.tag': 'Boost', 'd2.h': 'PandaScore token (free tier)',
-      'd2.p': 'Paste a free token from pandascore.co in Settings: live matches show series score and current map, synced every 45 seconds.',
+      'd2.p': 'Get a free token from pandascore.co and enter it under Settings → Data to add series scores, current map numbers and recent results for matches PandaScore covers.',
       'd3.tag': 'Pro', 'd3.h': 'PandaScore paid tier',
-      'd3.p': 'Round-level live scores land in the hero card\u2019s central digits — every clutch reads at a glance.',
-      'data.privacy': 'All credentials stay on your own machine and never pass through a third-party server; the app embeds no keys and is completely free — no ads, no purchases, no commercial activity.',
+      'd3.p': 'For matches where PandaScore provides round-level data, the main card shows the current map score in the center.',
+      'data.privacy': 'RainyWatch is free and runs without ads. Credentials you enter are stored encrypted on your PC and used to connect directly to the corresponding data services.',
       'notice.h': '⚠️ Get the genuine build',
       'notice.1': 'The only official download channel is this repository\u2019s Releases page — installers from download sites, cloud drives or chat groups are not this project.',
-      'notice.2': 'Every release ships a SHA256SUMS.txt — this command matching means it\u2019s the genuine build:',
-      'notice.3': 'The app embeds no secrets: credentials are user-supplied, stored locally, and network access goes only to the listed data sources (Liquipedia / PandaScore / Twitch).',
+      'notice.2': 'Compare the SHA-256 of your download with SHA256SUMS.txt on the release page. This example checks the standalone portable file.',
       'oss.label': 'Open source', 'oss.h2': 'Code you can build yourself',
-      'oss.p1': 'Built on Electron and vanilla JavaScript — no frontend framework; koffi provides native capabilities like the global hotkey. The repo ships the offline dev tools and the packaging script: from clone to portable exe in one command.',
+      'oss.p1': 'Built with Electron and vanilla JavaScript, with koffi for native features such as global hotkeys. The repository includes build scripts for the portable executable and ZIP package.',
       'oss.p2': 'AGPL-3.0 licensed — critiques, issues and PRs are welcome; derivatives and hosted services must stay open.',
       'l1': 'GitHub repository', 'l2': 'Bilingual documentation (README)', 'l3': 'Releases downloads', 'l4': 'Feedback via Issues', 'l5': 'AGPL-3.0 License', 'l6': 'Buy the dev a coffee',
       'finale.h2': 'Put the scores back in a corner of your desktop.',
-      'finale.p': 'Free, portable, ad-free — download, double-click, data in seconds.',
+      'finale.p': 'For the ZIP package, extract it and run RainyWatch.exe. For the standalone portable package, double-click the downloaded file.',
       'finale.echo': 'Long may rainbows adorn the sky — and let it rain cold on thee.',
       'footer.about': 'A CS2 match widget for a corner of your Windows desktop — grab the app from Releases.',
       'footer.srcH': 'Data sources', 'footer.lp': 'via the official API', 'footer.ps': 'optional boost, bring your own token',
